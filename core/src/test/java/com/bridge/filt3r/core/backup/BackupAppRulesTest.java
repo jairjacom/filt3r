@@ -48,11 +48,20 @@ class BackupAppRulesTest {
     }
 
     @Test
-    void anUnknownOrEmptyRuleIsSkippedAndCounted() {
+    void anEmptyRuleIsSkippedAndCounted() {
         BackupFormat.Backup read = BackupFormat.parse(backupWithRules(
-                "{\"com.example.a\":\"WIFI\",\"com.example.b\":\"NOPE\",\"com.example.c\":\"\"}"));
+                "{\"com.example.a\":\"WIFI\",\"com.example.c\":\"\"}"));
 
         assertEquals(Map.of("com.example.a", AppRule.of(true, false, false)), read.appRules);
+        assertEquals(1, read.appRulesSkipped);
+    }
+
+    @Test
+    void aRuleWithAnUnknownWordIsSkippedWholeNotHalfApplied() {
+        BackupFormat.Backup read = BackupFormat.parse(backupWithRules(
+                "{\"com.example.a\":\"WIFI,ROAMING\",\"com.example.b\":\"BLOCK_BOTH\",\"com.example.c\":\"MOBILE,LOCKED\"}"));
+
+        assertEquals(Map.of("com.example.c", AppRule.of(false, true, true)), read.appRules);
         assertEquals(2, read.appRulesSkipped);
     }
 
@@ -66,20 +75,20 @@ class BackupAppRulesTest {
     }
 
     @Test
-    void theFirstFirewallsOldNamesStillRead() {
-        BackupFormat.Backup read = BackupFormat.parse(backupWithRules("{\"com.example.a\":\"BLOCK_BOTH\"}"));
+    void theSystemPackageWithNoDotInItsNameIsAValidKey() {
+        BackupFormat.Backup read = BackupFormat.parse(backupWithRules("{\"android\":\"LOCKED\"}"));
 
-        assertEquals(AppRule.of(true, true, false), read.appRules.get("com.example.a"));
+        assertEquals(Map.of("android", AppRule.of(false, false, true)), read.appRules);
     }
 
     @Test
-    void rulesThatAreNotAnObjectOfTextAreRefusedWithTheFieldName() {
+    void aRuleValueThatIsNotTextIsSkippedButAListOfRulesIsRefused() {
+        BackupFormat.Backup read = BackupFormat.parse(backupWithRules("{\"com.example.a\":5,\"com.example.b\":\"WIFI\"}"));
         IllegalArgumentException list = assertThrows(IllegalArgumentException.class,
                 () -> BackupFormat.parse(backupWithRules("[\"com.example.a\"]")));
-        IllegalArgumentException number = assertThrows(IllegalArgumentException.class,
-                () -> BackupFormat.parse(backupWithRules("{\"com.example.a\":5}")));
 
+        assertEquals(Map.of("com.example.b", AppRule.of(true, false, false)), read.appRules);
+        assertEquals(1, read.appRulesSkipped);
         assertEquals("app_rules", list.getMessage());
-        assertEquals("app_rules", number.getMessage());
     }
 }

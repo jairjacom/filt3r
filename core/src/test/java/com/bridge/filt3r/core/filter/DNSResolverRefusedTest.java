@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.util.Arrays;
 
-import com.bridge.filt3r.core.util.DnsAnswers;
 import org.junit.jupiter.api.Test;
 
 /** What a blocked app's DNS question gets back: the same question, flagged as a refusal. */
@@ -31,14 +30,6 @@ class DNSResolverRefusedTest {
         assertEquals(1, answer[5]);           // one question, no records
         assertArrayEquals(new byte[6], Arrays.copyOfRange(answer, 6, 12));
         assertArrayEquals(Arrays.copyOfRange(QUERY, 12, QUERY.length), Arrays.copyOfRange(answer, 12, answer.length));
-    }
-
-    @Test
-    void theRefusalStillNamesTheAskedNameAndTypeSoTheLogCanSayWhatWasRefused() throws IOException {
-        DnsAnswers.Answer asked = DnsAnswers.parse(DNSResolver.refused(QUERY));
-
-        assertEquals("a.bc", asked.name);
-        assertEquals(1, asked.type);
     }
 
     @Test

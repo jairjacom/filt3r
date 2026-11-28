@@ -114,6 +114,32 @@ public final class AppRule {
         return of(wifi, mobile, locked);
     }
 
+    /**
+     * The rule for a text that {@link #encode} wrote: null unless every word is one of the three box names, so a
+     * rule from a newer or damaged file is skipped whole instead of half applied.
+     */
+    public static AppRule parseBoxes(String text) {
+        boolean wifi = false;
+        boolean mobile = false;
+        boolean locked = false;
+        for (String word : text.split(",")) {
+            switch (word) {
+                case WIFI:
+                    wifi = true;
+                    break;
+                case MOBILE:
+                    mobile = true;
+                    break;
+                case LOCKED:
+                    locked = true;
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return of(wifi, mobile, locked);
+    }
+
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof AppRule)) {

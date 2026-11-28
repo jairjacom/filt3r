@@ -25,6 +25,11 @@ public final class DnsAnswers {
             this.type = type;
             this.addresses = Collections.unmodifiableList(addresses);
         }
+
+        /** True for an A or AAAA question, the only kinds the DNS log lists. */
+        public boolean isAddressQuestion() {
+            return type == TYPE_A || type == TYPE_AAAA;
+        }
     }
 
     private static final int HEADER = 12;

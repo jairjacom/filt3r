@@ -17,6 +17,7 @@ final class SettingsBackup {
     static final class Result {
         int settings;
         int apps = -1; // -1: the file had no app list
+        int appRulesSkipped; // firewall rules in the file that were not applicable
         int rulesApplied;
         int rulesSkipped;
         int subscriptions;
@@ -66,7 +67,7 @@ final class SettingsBackup {
         if (b.appRules != null) {
             settings.saveAppRules(b.appRules); // replaces the phone's rules, like the exempt list
         }
-        r.rulesSkipped += b.appRulesSkipped;
+        r.appRulesSkipped = b.appRulesSkipped;
         for (BackupFormat.Rule rule : b.rules) {
             try {
                 overrides.set(rule.host, rule.allow);

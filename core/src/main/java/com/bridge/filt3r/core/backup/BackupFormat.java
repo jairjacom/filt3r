@@ -34,6 +34,8 @@ public final class BackupFormat {
     private static final int MAX_SUBSCRIPTIONS = 3;
     private static final int MAX_URL = 2048;
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+    // An app key is a package name, which may have no dot (the system package "android").
+    private static final Pattern APP_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*");
     private static final Pattern HOST = Pattern.compile("[A-Za-z0-9_*]([A-Za-z0-9_.*-]*[A-Za-z0-9_*])?");
     // List ids are the short names in dnsfilter.conf, split on ";" there: "ad&malware", "HageziPro++" and "Dan Pollock's Hosts" are real ones.
     private static final Pattern LIST_ID = Pattern.compile("[^;]{1,64}");
@@ -204,9 +206,11 @@ public final class BackupFormat {
                 throw new IllegalArgumentException("app_rules");
             }
             for (Map.Entry<String, Object> e : saved.entrySet()) {
-                String ruleText = asString(e.getValue(), "app_rules", 64);
-                AppRule rule = AppRule.parse(ruleText);
-                if (!PACKAGE.matcher(e.getKey()).matches() || e.getKey().length() > 200 || rule.isEmpty()) {
+                AppRule rule = null;
+                if (e.getValue() instanceof String && ((String) e.getValue()).length() <= 64) {
+                    rule = AppRule.parseBoxes((String) e.getValue());
+                }
+                if (rule == null || rule.isEmpty() || e.getKey().length() > 200 || !APP_KEY.matcher(e.getKey()).matches()) {
                     b.appRulesSkipped++; // skipped, not applied; the rest of the file still restores
                     continue;
                 }
