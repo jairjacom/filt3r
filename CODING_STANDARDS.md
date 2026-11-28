@@ -8,4 +8,5 @@ Read during review (skill://code-review), not while writing. Judgement calls onl
 - **Texts in resources:** user-visible text lives in `strings_*.xml`, not in Java string literals.
 - **One key per thing:** a row and the filter, count or action opened from it use the same key (package, user-ID group), never a display text or a substring.
 - **Order by position, not text:** log timestamps carry no year ("MM-dd HH:mm"), so order and compare by place in the log or a full time value.
+- **Controls look and act like controls:** an action is a button style, a setting is a switch or checkbox that shows its state; never plain text or a list item whose tap changes nothing visible.
 - **Beginner-readable:** plain Java, short methods, no clever generics.
