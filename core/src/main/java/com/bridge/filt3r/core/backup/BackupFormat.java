@@ -1,6 +1,7 @@
 package com.bridge.filt3r.core.backup;
 
 import com.bridge.filt3r.core.dnscrypt.ResolverStamp;
+import com.bridge.filt3r.core.firewall.AppRule;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.subscription.MiniJson;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -26,6 +28,7 @@ public final class BackupFormat {
     public static final int MAX_BYTES = 256 * 1024;
 
     private static final int MAX_APPS = 500;
+    private static final int MAX_APP_RULES = 2000; // every installed app can have a rule, not only the exempt ones
     private static final int MAX_RULES = 5000;
     private static final int MAX_NODES = 200;
     private static final int MAX_SUBSCRIPTIONS = 3;
@@ -79,6 +82,10 @@ public final class BackupFormat {
         public final Map<String, Object> settings = new LinkedHashMap<>();
         /** Null when the file has no list: the phone's list is left alone. */
         public List<String> exemptApps;
+        /** App key (package name) to rule. Null when the file has none: the phone's rules are left alone. */
+        public Map<String, AppRule> appRules;
+        /** Rules in the file that were not applicable (not a package name, or a rule that blocks nothing). */
+        public int appRulesSkipped;
         public final List<Rule> rules = new ArrayList<>();
         public final List<Answer> answers = new ArrayList<>();
         public final List<Subscription> subscriptions = new ArrayList<>();
@@ -102,6 +109,15 @@ public final class BackupFormat {
         root.put("settings", new LinkedHashMap<>(b.settings));
         if (b.exemptApps != null) {
             root.put("exempt_apps", new ArrayList<>(b.exemptApps));
+        }
+        if (b.appRules != null) {
+            Map<String, Object> rules = new TreeMap<>();
+            for (Map.Entry<String, AppRule> e : b.appRules.entrySet()) {
+                if (!e.getValue().isEmpty()) {
+                    rules.put(e.getKey(), e.getValue().encode());
+                }
+            }
+            root.put("app_rules", rules);
         }
         List<Object> rules = new ArrayList<>();
         for (Rule r : b.rules) {
@@ -179,6 +195,22 @@ public final class BackupFormat {
                     throw new IllegalArgumentException("exempt_apps");
                 }
                 b.exemptApps.add(p);
+            }
+        }
+        if (root.get("app_rules") != null) {
+            b.appRules = new LinkedHashMap<>();
+            Map<String, Object> saved = asMap(root.get("app_rules"), "app_rules");
+            if (saved.size() > MAX_APP_RULES) {
+                throw new IllegalArgumentException("app_rules");
+            }
+            for (Map.Entry<String, Object> e : saved.entrySet()) {
+                String ruleText = asString(e.getValue(), "app_rules", 64);
+                AppRule rule = AppRule.parse(ruleText);
+                if (!PACKAGE.matcher(e.getKey()).matches() || e.getKey().length() > 200 || rule.isEmpty()) {
+                    b.appRulesSkipped++; // skipped, not applied; the rest of the file still restores
+                    continue;
+                }
+                b.appRules.put(e.getKey(), rule);
             }
         }
         if (root.get("rules") != null) {

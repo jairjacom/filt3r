@@ -33,6 +33,7 @@
     <string name="main_backup_confirm_title">Restore these settings?</string>
     <string name="main_backup_confirm_message">"This backup changes %1$d settings, replaces the exempt apps list (%2$d apps) and adds %3$d domain rules.%4$s\n\nValues on this phone that the file does not mention stay as they are."</string>
     <string name="main_backup_confirm_no_apps">"This backup changes %1$d settings and adds %2$d domain rules; the exempt apps list is not in the file.%3$s\n\nValues on this phone that the file does not mention stay as they are."</string>
+    <string name="main_backup_confirm_app_rules">"\n\nIt also replaces the firewall rules (%1$d apps)."</string>
     <string name="main_backup_confirm_secrets">"\n\nIt also contains %1$d subscription addresses and %2$d added nodes. These are secrets from whoever made the file."</string>
     <string name="main_backup_confirm_action">Restore</string>
     <string name="main_backup_done_title">Settings restored</string>

@@ -446,6 +446,11 @@ public class Filt3rVpnService extends VpnService {
                 AppId owner = logging || firewall.needsOwner() ? owners.owner(client, DNS_REMOTE) : null;
                 Verdict verdict = firewallVerdict(owner);
                 if (verdict.refusal() != null) {
+                    DnsAnswers.Answer asked = logging ? DnsAnswers.parse(query) : null;
+                    if (asked != null && (asked.type == 1 || asked.type == 28)) { // A and AAAA, like the filter's own entries
+                        queryLog.add(asked.name, true, owner == null ? null : owner.label(),
+                                owner == null ? null : owner.key(), verdict.refusal());
+                    }
                     return DNSResolver.refused(query); // a blocked app does not even resolve names
                 }
                 if (verdict.isDirect()) {

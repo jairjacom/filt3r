@@ -101,6 +101,38 @@ class QueryLogTest {
     }
 
     @Test
+    void aRefusedQueryKeepsItsReasonAfterTheKeyAndSurvivesAReload() {
+        File file = new File(dir, "q.txt");
+        new QueryLog(file, () -> true).add("a.example", true, "Chat", "org.example.chat", "App rule");
+
+        QueryLog.Entry entry = QueryLog.parse(new QueryLog(file, () -> true).lines().get(0));
+
+        assertTrue(entry.blocked);
+        assertEquals("Chat", entry.app);
+        assertEquals("org.example.chat", entry.key);
+        assertEquals("App rule", entry.reason);
+    }
+
+    @Test
+    void aReasonWithNoAppStillParsesAndAReasonCannotSplitTheLine() {
+        QueryLog log = log();
+        log.add("a.example", true, null, null, "App\trule\n2");
+
+        QueryLog.Entry entry = QueryLog.parse(log.lines().get(0));
+
+        assertEquals(1, log.lines().size());
+        assertNull(entry.app);
+        assertNull(entry.key);
+        assertEquals("App rule 2", entry.reason);
+    }
+
+    @Test
+    void aLineWithNoReasonHasNone() {
+        assertNull(QueryLog.parse("12-01 10:00:00 BLOCKED a.example\tChat\torg.example.chat").reason);
+        assertNull(QueryLog.parse("12-01 10:00:00 BLOCKED a.example\tChat\torg.example.chat\t").reason);
+    }
+
+    @Test
     void removeAppsDropsOnlyThatAppsLinesAndRewritesTheFile() throws IOException {
         QueryLog log = log();
         log.add("a.example", false, "Chat", "org.example.chat");

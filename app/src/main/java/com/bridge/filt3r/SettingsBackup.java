@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-/** Reads settings, exempt apps and domain rules into a backup file, and applies a checked backup back. */
+/** Reads settings, exempt apps, app rules and domain rules into a backup file, and applies a checked backup back. */
 final class SettingsBackup {
 
     /** What an import changed, for the message shown afterwards. */
@@ -34,6 +34,7 @@ final class SettingsBackup {
         BackupFormat.Backup b = new BackupFormat.Backup();
         b.settings.putAll(settings.backupValues());
         b.exemptApps = new ArrayList<>(new java.util.TreeSet<>(settings.exemptApps()));
+        b.appRules = settings.appRules();
         for (UserOverrides.Entry e : overrides.list()) {
             if (e.isAnswer()) {
                 b.answers.add(new BackupFormat.Answer(e.host, e.ip));
@@ -62,6 +63,10 @@ final class SettingsBackup {
             settings.setExemptApps(new HashSet<>(b.exemptApps));
             r.apps = b.exemptApps.size();
         }
+        if (b.appRules != null) {
+            settings.saveAppRules(b.appRules); // replaces the phone's rules, like the exempt list
+        }
+        r.rulesSkipped += b.appRulesSkipped;
         for (BackupFormat.Rule rule : b.rules) {
             try {
                 overrides.set(rule.host, rule.allow);

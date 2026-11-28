@@ -827,8 +827,9 @@ public class MainActivity extends Activity
     }
 
     private void confirmRestore(BackupFormat.Backup backup) {
-        String secrets = backup.hasSecrets() ? getString(R.string.main_backup_confirm_secrets,
-                backup.subscriptions.size(), backup.manualNodes.size()) : "";
+        String secrets = (backup.hasSecrets() ? getString(R.string.main_backup_confirm_secrets,
+                backup.subscriptions.size(), backup.manualNodes.size()) : "")
+                + (backup.appRules != null ? getString(R.string.main_backup_confirm_app_rules, backup.appRules.size()) : "");
         String message = backup.exemptApps != null
                 ? getString(R.string.main_backup_confirm_message, backup.settings.size(),
                         backup.exemptApps.size(), backup.rules.size(), secrets)
