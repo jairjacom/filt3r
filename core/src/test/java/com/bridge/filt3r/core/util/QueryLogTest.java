@@ -101,6 +101,95 @@ class QueryLogTest {
     }
 
     @Test
+    void aRefusedQueryKeepsItsReasonAfterTheKeyAndSurvivesAReload() {
+        File file = new File(dir, "q.txt");
+        new QueryLog(file, () -> true).add("a.example", true, "Chat", "org.example.chat", "App rule");
+
+        QueryLog.Entry entry = QueryLog.parse(new QueryLog(file, () -> true).lines().get(0));
+
+        assertTrue(entry.blocked);
+        assertEquals("Chat", entry.app);
+        assertEquals("org.example.chat", entry.key);
+        assertEquals("App rule", entry.reason);
+    }
+
+    @Test
+    void aReasonWithNoAppStillParsesAndAReasonCannotSplitTheLine() {
+        QueryLog log = log();
+        log.add("a.example", true, null, null, "App\trule\n2");
+
+        QueryLog.Entry entry = QueryLog.parse(log.lines().get(0));
+
+        assertEquals(1, log.lines().size());
+        assertNull(entry.app);
+        assertNull(entry.key);
+        assertEquals("App rule 2", entry.reason);
+    }
+
+    @Test
+    void aLineWithNoReasonHasNone() {
+        assertNull(QueryLog.parse("12-01 10:00:00 BLOCKED a.example\tChat\torg.example.chat").reason);
+        assertNull(QueryLog.parse("12-01 10:00:00 BLOCKED a.example\tChat\torg.example.chat\t").reason);
+    }
+
+    private static byte[] query(String name, int type) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(new byte[] {0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0}, 0, 12);
+        for (String label : name.split("\\.")) {
+            byte[] bytes = label.getBytes(StandardCharsets.UTF_8);
+            out.write(bytes.length);
+            out.write(bytes, 0, bytes.length);
+        }
+        out.write(0);
+        out.write(type >> 8);
+        out.write(type);
+        out.write(0);
+        out.write(1);
+        return out.toByteArray();
+    }
+
+    @Test
+    void aRefusedAddressQuestionIsLoggedBlockedWithTheAppAndTheReason() {
+        QueryLog log = log();
+        log.addRefused(query("Ads.Example.org", 1), "Chat", "org.example.chat", "App rule");
+        log.addRefused(query("ads.example.org", 28), null, null, "Device locked");
+
+        QueryLog.Entry a = QueryLog.parse(log.lines().get(0));
+        QueryLog.Entry aaaa = QueryLog.parse(log.lines().get(1));
+        assertEquals(2, log.lines().size());
+        assertTrue(a.blocked);
+        assertEquals("ads.example.org", a.host);
+        assertEquals("Chat", a.app);
+        assertEquals("org.example.chat", a.key);
+        assertEquals("App rule", a.reason);
+        assertEquals("Device locked", aaaa.reason);
+        assertNull(aaaa.app);
+    }
+
+    @Test
+    void aRefusedQuestionOfAnotherTypeOrNotAQuestionLeavesNoLine() {
+        QueryLog log = log();
+        log.addRefused(query("ads.example.org", 65), "Chat", "org.example.chat", "App rule"); // HTTPS
+        log.addRefused(new byte[3], "Chat", "org.example.chat", "App rule");
+
+        assertEquals(0, log.lines().size());
+    }
+
+    @Test
+    void aNameTheAppSentCannotSplitTheLineOrGrowWithoutLimit() {
+        QueryLog log = log();
+        log.addRefused(query("evil\tfake.org", 1), "Chat", "org.example.chat", "App rule");
+        log.add("x".repeat(400) + ".org", true, null, null);
+
+        assertEquals(2, log.lines().size());
+        QueryLog.Entry evil = QueryLog.parse(log.lines().get(0));
+        assertEquals("evil fake.org", evil.host);
+        assertEquals("Chat", evil.app);
+        assertEquals("App rule", evil.reason);
+        assertEquals(253, QueryLog.parse(log.lines().get(1)).host.length());
+    }
+
+    @Test
     void removeAppsDropsOnlyThatAppsLinesAndRewritesTheFile() throws IOException {
         QueryLog log = log();
         log.add("a.example", false, "Chat", "org.example.chat");

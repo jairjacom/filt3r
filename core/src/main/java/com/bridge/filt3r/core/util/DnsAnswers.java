@@ -14,14 +14,21 @@ import java.util.Locale;
  */
 public final class DnsAnswers {
 
-    /** The asked name, lower case, and the addresses in the answer section (empty for a refusal or an empty answer). */
+    /** The asked name, lower case, its query type, and the addresses in the answer section (empty for a refusal or an empty answer). */
     public static final class Answer {
         public final String name;
+        public final int type; // the first question's QTYPE: 1 is A, 28 is AAAA
         public final List<InetAddress> addresses;
 
-        Answer(String name, List<InetAddress> addresses) {
+        Answer(String name, int type, List<InetAddress> addresses) {
             this.name = name;
+            this.type = type;
             this.addresses = Collections.unmodifiableList(addresses);
+        }
+
+        /** True for an A or AAAA question, the only kinds the DNS log lists. */
+        public boolean isAddressQuestion() {
+            return type == TYPE_A || type == TYPE_AAAA;
         }
     }
 
@@ -47,6 +54,7 @@ public final class DnsAnswers {
         if (pos < 0 || pos + 4 > message.length) {
             return null;
         }
+        int questionType = u16(message, pos);
         pos += 4; // type and class
         for (int q = 1; q < questions; q++) {
             pos = skipName(message, pos);
@@ -78,7 +86,7 @@ public final class DnsAnswers {
             }
             pos += length;
         }
-        return new Answer(name.toString().toLowerCase(Locale.ROOT), found);
+        return new Answer(name.toString().toLowerCase(Locale.ROOT), questionType, found);
     }
 
     /** The question's name is written out in full; returns the position after it, or -1. */

@@ -289,7 +289,7 @@ public class QueryLogPanel extends LinearLayout {
         list.setPadding(0, 0, 0, dp(96)); // the toolbar overlays the bottom
         list.setOnItemClickListener((p, v, pos, id) -> {
             Entry e = adapter.getItem(pos);
-            if (connections) {
+            if (connections || e.reason != null) { // a refusal by an app rule has no name rule to change
                 showConnectionDetail(e);
             } else {
                 showRuleSheet(e);
@@ -536,7 +536,7 @@ public class QueryLogPanel extends LinearLayout {
         java.util.Map<String, int[]> counts = new java.util.HashMap<>(); // name -> {blocked, allowed}
         for (String line : lines) {
             Entry e = parse(line, Collections.<String>emptySet());
-            if (e == null || !needle.isEmpty() && !e.host.toLowerCase(Locale.ROOT).contains(needle)) {
+            if (e == null || e.reason != null || !needle.isEmpty() && !e.host.toLowerCase(Locale.ROOT).contains(needle)) {
                 continue;
             }
             counts.computeIfAbsent(e.host, k -> new int[2])[e.blocked ? 0 : 1]++;
@@ -560,7 +560,7 @@ public class QueryLogPanel extends LinearLayout {
     private static Entry parse(String line, Set<String> removed) {
         QueryLog.Entry e = QueryLog.parse(line);
         return e == null ? null : new Entry(e.time, e.blocked, e.host, e.app,
-                e.key != null && removed.contains(e.key), null);
+                e.key != null && removed.contains(e.key), null, e.key, e.reason, 0);
     }
 
     /** A connection line as a panel row; null for a line that does not fit. */

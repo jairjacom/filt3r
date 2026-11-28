@@ -16,9 +16,9 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
- * A plain-text log of DNS queries, one line each: "MM-dd HH:mm:ss ALLOWED|BLOCKED name[TAB app[TAB key]]",
- * where app is the asking app's name and key its package name, each when known. It keeps
- * the last {@value #MAX_LINES} lines in memory and in one private file. Nothing is written while
+ * A plain-text log of DNS queries, one line each: "MM-dd HH:mm:ss ALLOWED|BLOCKED name[TAB app[TAB key[TAB reason]]]",
+ * where app is the asking app's name, key its package name and reason why the firewall refused the query, each when
+ * known. It keeps the last {@value #MAX_LINES} lines in memory and in one private file. Nothing is written while
  * the enabled switch is off. The file is compacted when it grows past twice the limit.
  */
 public final class QueryLog {
@@ -46,18 +46,21 @@ public final class QueryLog {
         public final String host;
         public final String app; // null when the line has no app
         public final String key; // null when the line has no key (lines written before keys existed)
+        public final String reason; // why the firewall refused the query; null for a query the filter decided on
 
-        Entry(String time, boolean blocked, String host, String app, String key) {
+        Entry(String time, boolean blocked, String host, String app, String key, String reason) {
             this.time = time;
             this.blocked = blocked;
             this.host = host;
             this.app = app;
             this.key = key;
+            this.reason = reason;
         }
     }
 
     private static final int TIME_LENGTH = "MM-dd HH:mm:ss".length();
     private static final int MAX_APP_LENGTH = 64;
+    private static final int MAX_HOST_LENGTH = 253;
 
     /** "MM-dd HH:mm:ss ALLOWED|BLOCKED name[TAB app]" -> Entry; null for a line that does not fit. */
     public static Entry parse(String line) {
@@ -75,8 +78,9 @@ public final class QueryLog {
         }
         String[] fields = rest.substring(space + 1).split("\t", -1);
         String app = fields.length > 1 && !fields[1].isEmpty() ? fields[1] : null;
-        String key = fields.length > 2 ? fields[2] : null;
-        return new Entry(line.substring(0, TIME_LENGTH), verdict.equals("BLOCKED"), fields[0], app, key);
+        String key = fields.length > 2 && !fields[2].isEmpty() ? fields[2] : null;
+        String reason = fields.length > 3 && !fields[3].isEmpty() ? fields[3] : null;
+        return new Entry(line.substring(0, TIME_LENGTH), verdict.equals("BLOCKED"), fields[0], app, key, reason);
     }
 
     /**
@@ -95,8 +99,8 @@ public final class QueryLog {
         return clean.isEmpty() ? null : clean;
     }
 
-    /** A package name is plain text; control characters are blanked so the key cannot break the line. */
-    private static String cleanKey(String key) {
+    /** A host, package name or reason is plain text; control characters are blanked so it cannot break the line. */
+    private static String cleanField(String key) {
         if (key == null) {
             return null;
         }
@@ -104,24 +108,41 @@ public final class QueryLog {
         return clean.isEmpty() ? null : clean;
     }
 
+    /** Called for every A/AAAA query the filter decides on. */
+    public synchronized void add(String host, boolean blocked, String app, String key) {
+        add(host, blocked, app, key, null);
+    }
+
     /**
-     * Called for every A/AAAA query the filter decides on.
+     * Called for every A/AAAA query the filter decides on, and for one a firewall rule refused.
      *
      * @param app the asking app's name, or null when unknown
      * @param key the asking app's package name, or null when unknown
+     * @param reason why the firewall refused the query (a FirewallPolicy REASON_ constant), or null
      */
-    public synchronized void add(String host, boolean blocked, String app, String key) {
+    public synchronized void add(String host, boolean blocked, String app, String key, String reason) {
         if (!enabled.getAsBoolean()) {
             return;
         }
-        String line = time.format(new Date()) + (blocked ? " BLOCKED " : " ALLOWED ") + host;
         String name = cleanApp(app);
-        String appKey = cleanKey(key);
-        if (name != null || appKey != null) {
+        String appKey = cleanField(key);
+        String why = cleanField(reason);
+        String shownHost = cleanField(host); // a name a blocked app sent itself is untrusted, like its label
+        if (shownHost == null) {
+            return;
+        }
+        if (shownHost.length() > MAX_HOST_LENGTH) {
+            shownHost = shownHost.substring(0, MAX_HOST_LENGTH);
+        }
+        String line = time.format(new Date()) + (blocked ? " BLOCKED " : " ALLOWED ") + shownHost;
+        if (name != null || appKey != null || why != null) {
             line += "\t" + (name == null ? "" : name);
         }
-        if (appKey != null) {
-            line += "\t" + appKey;
+        if (appKey != null || why != null) {
+            line += "\t" + (appKey == null ? "" : appKey);
+        }
+        if (why != null) {
+            line += "\t" + why;
         }
         lines.addLast(line);
         while (lines.size() > MAX_LINES) {
@@ -138,6 +159,17 @@ public final class QueryLog {
             }
         } catch (IOException e) {
             closeWriter(); // the in-memory lines stay; the next query tries the file again
+        }
+    }
+
+    /**
+     * Logs a DNS question a firewall rule refused, as BLOCKED with the reason, the way the filter's own A and AAAA
+     * entries are written. Other query types, and messages that are not a DNS question, leave no line.
+     */
+    public void addRefused(byte[] query, String app, String key, String reason) {
+        DnsAnswers.Answer asked = DnsAnswers.parse(query);
+        if (asked != null && asked.isAddressQuestion()) {
+            add(asked.name, true, app, key, reason);
         }
     }
 

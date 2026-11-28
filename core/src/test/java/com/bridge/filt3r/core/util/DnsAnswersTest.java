@@ -64,6 +64,11 @@ class DnsAnswersTest {
     }
 
     @Test
+    void theQuestionTypeIsReadFromAQueryToo() {
+        assertEquals(1, DnsAnswers.parse(message("a.example", 0)).type);
+    }
+
+    @Test
     void aTruncatedOrEmptyMessageGivesNull() {
         byte[] whole = message("example.org", 1, answer(A_RECORD, new byte[] {1, 2, 3, 4}));
 

@@ -265,7 +265,7 @@ public final class StatusSheets {
         Map<String, Integer> counts = new HashMap<>();
         for (String line : lines) {
             QueryLog.Entry e = QueryLog.parse(line);
-            if (e != null && e.blocked) {
+            if (e != null && e.blocked && e.reason == null) { // an app rule's refusal is not a filter-list block
                 counts.merge(e.host, 1, Integer::sum);
             }
         }
