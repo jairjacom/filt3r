@@ -3,8 +3,13 @@ package com.bridge.filt3r.ui;
 import android.content.Context;
 import android.view.View;
 
+import com.bridge.filt3r.ImportSkipText;
 import com.bridge.filt3r.R;
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.trojan.TrojanNode;
+import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -19,9 +24,9 @@ public final class LinkImport {
     }
 
     /**
-     * The first ss:// link in the text, else the first https:// one, else null. A node link wins because a
-     * chat post often has a channel link before it. Quotes, brackets and sentence punctuation around the
-     * link are cut off.
+     * The first ss:// link in the text, else the first trojan:// one, else the first https:// one, else
+     * null. A node link wins because a chat post often has a channel link before it. Quotes, brackets and
+     * sentence punctuation around the link are cut off.
      */
     static String firstLink(CharSequence text) {
         if (text == null) {
@@ -29,11 +34,19 @@ public final class LinkImport {
         }
         String s = text.toString();
         String link = linkAfter(s, "ss://");
+        if (link == null) {
+            link = linkAfter(s, "trojan://");
+        }
         return link != null ? link : linkAfter(s, "https://");
     }
 
     private static String linkAfter(String text, String scheme) {
-        int start = text.toLowerCase(java.util.Locale.ROOT).indexOf(scheme);
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        int start = lower.indexOf(scheme);
+        // "ss://" also sits inside "vless://" and "vmess://": only a match that starts a word counts.
+        while (start > 0 && isSchemeChar(lower.charAt(start - 1))) {
+            start = lower.indexOf(scheme, start + 1);
+        }
         if (start < 0) {
             return null;
         }
@@ -47,6 +60,10 @@ public final class LinkImport {
         return end > start + scheme.length() ? text.substring(start, end) : null;
     }
 
+    private static boolean isSchemeChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.';
+    }
+
     /**
      * Shared text: a node link or a subscription address.
      *
@@ -57,19 +74,27 @@ public final class LinkImport {
         String link = firstLink(text);
         if (link == null) {
             Messages.show(anchor, context.getString(R.string.link_import_none));
-        } else if (link.regionMatches(true, 0, "ss://", 0, 5)) {
+        } else if (isNodeLink(link)) {
             addNode(context, anchor, link, nodes, afterNodeAdded);
         } else {
             addSubscription(context, anchor, link, settings);
         }
     }
 
+    /** True for a text that starts like a node link we can read (ss:// or trojan://). */
+    static boolean isNodeLink(String link) {
+        return link.regionMatches(true, 0, "ss://", 0, 5) || link.regionMatches(true, 0, "trojan://", 0, 9);
+    }
+
     /** Checks a node link and asks before adding it. */
     static void addNode(Context context, View anchor, String link, NodesPanel.Backend backend,
             Runnable afterAdded) {
-        ShadowsocksNode node;
+        Node node;
         try {
-            node = ShadowsocksNode.parse(link);
+            node = NodeUri.parse(link);
+        } catch (TrojanRejectedException e) {
+            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
+            return;
         } catch (IllegalArgumentException e) {
             Messages.show(anchor, context.getString(R.string.nodes_add_bad, e.getMessage()));
             return;
@@ -78,8 +103,17 @@ public final class LinkImport {
             Messages.show(anchor, context.getString(R.string.nodes_add_hostname));
             return;
         }
-        Dialogs.confirm(context, context.getString(R.string.nodes_add_title),
-                context.getString(R.string.nodes_add_message, node.host, node.port, node.suite.methodName),
+        String message;
+        if (node instanceof TrojanNode) {
+            message = context.getString(R.string.nodes_add_message_trojan, node.host, node.port,
+                    ((TrojanNode) node).serverName);
+        } else if (node instanceof ShadowsocksNode) {
+            message = context.getString(R.string.nodes_add_message, node.host, node.port,
+                    ((ShadowsocksNode) node).suite.methodName);
+        } else {
+            throw new IllegalStateException("no add message for " + node.getClass().getSimpleName());
+        }
+        Dialogs.confirm(context, context.getString(R.string.nodes_add_title), message,
                 context.getString(R.string.nodes_add_action), () -> {
                     int result = backend.addManualNode(node);
                     Messages.show(anchor, context.getString(result == NodesPanel.Backend.ADD_OK ? R.string.nodes_added

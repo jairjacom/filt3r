@@ -36,6 +36,7 @@ import com.bridge.filt3r.core.filter.FilterStatus;
 import com.bridge.filt3r.core.filter.UserOverrides;
 import com.bridge.filt3r.core.firewall.AppRule;
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.util.ConnectionLog;
 import com.bridge.filt3r.core.util.QueryLog;
@@ -861,7 +862,9 @@ public class MainActivity extends Activity
                                 + (done.appRulesSkipped > 0
                                         ? getString(R.string.main_backup_done_app_rules_skipped, done.appRulesSkipped) : "")
                                 + (done.subscriptions + done.nodes > 0
-                                        ? getString(R.string.main_backup_done_secrets, done.subscriptions, done.nodes) : ""));
+                                        ? getString(R.string.main_backup_done_secrets, done.subscriptions, done.nodes) : "")
+                                + (done.nodesSkipped > 0
+                                        ? getString(R.string.main_backup_done_nodes_skipped, done.nodesSkipped) : ""));
                 if (on) {
                     b.setPositiveButton(R.string.main_backup_restart_now, (d, w) -> restart())
                             .setNegativeButton(R.string.main_backup_later, null);
@@ -1341,6 +1344,16 @@ public class MainActivity extends Activity
         String error = NodeStore.lastError(slot);
         if (error != null) {
             sb.append('\n').append(getString(R.string.main_subscription_failed, error));
+        }
+        ImportSkips skips = null;
+        for (Settings.Subscription sub : settings.subscriptions()) {
+            if (sub.slot == slot) {
+                skips = NodeStore.lastSkips(getFilesDir(), sub);
+            }
+        }
+        String skipText = skips == null ? "" : ImportSkipText.describe(this, skips);
+        if (!skipText.isEmpty()) {
+            sb.append('\n').append(skipText);
         }
         return sb.toString();
     }

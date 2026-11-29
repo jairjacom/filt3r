@@ -6,6 +6,7 @@ import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeManager;
 import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.subscription.HostNameResolver;
+import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.subscription.SubscriptionParser;
 
 import java.io.File;
@@ -28,6 +29,7 @@ import java.util.Map;
 final class NodeStore {
 
     private static final String URL_MARK = "#url ";
+    private static final String SKIPS_MARK = "#skips ";
 
     private final File dir;
     private final List<Settings.Subscription> subscriptions;
@@ -107,15 +109,42 @@ final class NodeStore {
     }
 
     private static final java.util.Map<Integer, String> ERRORS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, ImportSkips> SKIPS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Why the slot's last download failed (a short text without addresses), or null if it did not fail. */
     static String lastError(int slot) {
         return ERRORS.get(slot);
     }
 
+    /**
+     * What the subscription's last download left out (unsupported protocols, refused Trojan nodes), or null.
+     * The latest attempt of this run wins, even a failed one; else the counts saved with the cache.
+     */
+    static ImportSkips lastSkips(File filesDir, Settings.Subscription s) {
+        ImportSkips latest = SKIPS.get(s.slot);
+        if (latest != null) {
+            return latest;
+        }
+        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
+        if (!f.isFile()) {
+            return null;
+        }
+        try (java.io.BufferedReader in = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
+            String header = in.readLine();
+            String counts = in.readLine();
+            if (header != null && header.equals(URL_MARK + s.url) && counts != null && counts.startsWith(SKIPS_MARK)) {
+                return ImportSkips.decode(counts.substring(SKIPS_MARK.length()));
+            }
+        } catch (IOException e) {
+            // unreadable file: no counts
+        }
+        return null;
+    }
+
     /** Forgets a failure, for a slot whose address changed. */
     static void clearError(int slot) {
         ERRORS.remove(slot);
+        SKIPS.remove(slot);
     }
 
     private static String shorten(Exception e) {
@@ -219,12 +248,13 @@ final class NodeStore {
      */
     synchronized void updateOne(Settings.Subscription s, HttpsFetcher fetcher, NameResolver names) throws IOException {
         try {
-            List<Node> nodes = SubscriptionParser.parse(fetcher.get(s.url)).nodes;
-            List<Node> resolved = HostNameResolver.resolve(nodes, names);
+            SubscriptionParser.Result parsed = SubscriptionParser.parse(fetcher.get(s.url));
+            SKIPS.put(s.slot, parsed.skips);
+            List<Node> resolved = HostNameResolver.resolve(parsed.nodes, names);
             if (resolved.isEmpty()) {
                 throw new IOException("subscription held no usable node");
             }
-            save(s, resolved);
+            save(s, resolved, parsed.skips);
             ERRORS.remove(s.slot);
         } catch (IOException | IllegalArgumentException e) {
             ERRORS.put(s.slot, shorten(e));
@@ -262,8 +292,9 @@ final class NodeStore {
         return new File(dir, "nodes_" + s.slot + ".txt");
     }
 
-    private void save(Settings.Subscription s, List<Node> nodes) throws IOException {
+    private void save(Settings.Subscription s, List<Node> nodes, ImportSkips skips) throws IOException {
         StringBuilder text = new StringBuilder(URL_MARK).append(s.url).append('\n');
+        text.append(SKIPS_MARK).append(skips.encode()).append('\n');
         for (Node n : nodes) {
             text.append(n.toUri()).append('\n');
         }
@@ -272,7 +303,7 @@ final class NodeStore {
         Files.move(tmp.toPath(), file(s).toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
-    /** The ss:// lines of the slot's cache, or none if there is no cache or it belongs to another URL. */
+    /** The node lines of the slot's cache, or none if there is no cache or it belongs to another URL. */
     private List<String> cachedLines(Settings.Subscription s) {
         List<String> out = new ArrayList<>();
         File f = file(s);
@@ -285,7 +316,7 @@ final class NodeStore {
                 return out;
             }
             for (String l : lines.subList(1, lines.size())) {
-                if (!l.trim().isEmpty()) {
+                if (!l.trim().isEmpty() && !l.startsWith("#")) {
                     out.add(l.trim());
                 }
             }

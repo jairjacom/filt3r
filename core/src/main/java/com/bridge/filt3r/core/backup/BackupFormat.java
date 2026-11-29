@@ -5,6 +5,7 @@ import com.bridge.filt3r.core.firewall.AppRule;
 import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.subscription.MiniJson;
+import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 
 import java.util.ArrayList;
@@ -92,6 +93,8 @@ public final class BackupFormat {
         public final List<Answer> answers = new ArrayList<>();
         public final List<Subscription> subscriptions = new ArrayList<>();
         public final List<String> manualNodes = new ArrayList<>();
+        /** Trojan links in the file that the Trojan rules refuse (ADR 0007); they are not in {@link #manualNodes}. */
+        public int manualNodesSkipped;
 
         public boolean hasSecrets() {
             return !subscriptions.isEmpty() || !manualNodes.isEmpty();
@@ -257,6 +260,9 @@ public final class BackupFormat {
                     if (IpLiteral.parse(NodeUri.parse(uri).host) == null) {
                         throw new IllegalArgumentException("manual_nodes");
                     }
+                } catch (TrojanRejectedException e) {
+                    b.manualNodesSkipped++; // a Trojan node the rules refuse; the rest of the file still restores
+                    continue;
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException("manual_nodes");
                 }

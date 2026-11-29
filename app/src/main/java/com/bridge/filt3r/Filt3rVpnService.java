@@ -51,6 +51,7 @@ import com.bridge.filt3r.core.nodes.NodeInfo;
 import com.bridge.filt3r.core.nodes.NodeManager;
 import com.bridge.filt3r.core.nodes.NodeRankFile;
 import com.bridge.filt3r.core.nodes.NodeTester;
+import com.bridge.filt3r.core.nodes.PermanentKeyFile;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.socks.AppSocket;
 import com.bridge.filt3r.core.socks.DirectDialer;
@@ -156,6 +157,7 @@ public class Filt3rVpnService extends VpnService {
     private static final int START_ROUND_TOP = 10;      // best-ranked saved nodes re-tested in the first start round
     private static final long START_GRACE_MS = 1_500;   // after the first node answers, wait this long for the rest of the round
     static final String RANKS_FILE = "node_ranks.txt";  // saved node ranking, in the files dir
+    static final String CERT_BLACKLIST_FILE = "node_cert_blacklist.txt"; // nodes whose certificate check failed, in the files dir
     private static final int RANKS_MIN = 10;            // best nodes always written to the ranking file
     private static final int RANKS_MAX = 50;            // plus every fast node, up to this (= NodeRankFile.MAX_LINES)
     private static final int FAST_RETEST_MAX = 30;      // fast nodes put first in every node round
@@ -177,6 +179,18 @@ public class Filt3rVpnService extends VpnService {
     private static final long FILTER_WAIT_S = 30;
     private static final long RECOVERY_FIRST_S = 30;   // no node: wait before the second search
     private static final long RECOVERY_MAX_S = 600;
+    private static final Object CERT_BLACKLIST_LOCK = new Object();
+
+    /** Writes the nodes blacklisted for good, so a reconnect does not test them again. */
+    private static void saveCertBlacklist(File filesDir, NodeManager manager) {
+        synchronized (CERT_BLACKLIST_LOCK) {
+            try {
+                PermanentKeyFile.write(new File(filesDir, CERT_BLACKLIST_FILE), manager.exportPermanent());
+            } catch (IOException e) {
+                Log.w(TAG, "certificate blacklist save failed: " + e);
+            }
+        }
+    }
 
     private final SocketProtector protector = new SocketProtector() {
         @Override
@@ -389,12 +403,14 @@ public class Filt3rVpnService extends VpnService {
                     Log.w(TAG, "first subscription download failed, starting with the nodes we have: " + e.getMessage());
                 }
                 list = store.load();
+                PermanentKeyFile.delete(new File(getFilesDir(), CERT_BLACKLIST_FILE)); // new subscription nodes get a fresh chance
             }
             if (list.isEmpty()) {
                 throw new IOException("no nodes: add a subscription URL in Settings and switch it on");
             }
             manager.setNodes(list);
             manager.restoreRanks(NodeRankFile.read(new File(getFilesDir(), RANKS_FILE), System.currentTimeMillis()));
+            manager.restorePermanent(PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE)));
             settings.setPinnedNode(manager.pinnedKey()); // forget a pin whose node left the list
             NodeTester tester = new NodeTester(direct, testStamp, DnsCryptStamp.parse(Settings.DEFAULT_RESOLVER_STAMP_V6));
             synchronized (lock) {
@@ -403,6 +419,9 @@ public class Filt3rVpnService extends VpnService {
                 }
                 nodeTester = tester; // before the rounds: the first current node triggers an IPv6 probe
             }
+            // The start round blacklists nodes before the logging listener below is set; save from the first test on.
+            manager.setBlacklistListener((node, verifiedDead, wasCurrent, wasPinned, strikes) ->
+                    saveCertBlacklist(getFilesDir(), manager));
             for (int round = 0; round < START_ROUNDS && manager.current() == null; round++) {
                 NodeTester.Round r = tester.startRound(manager,
                         manager.pickForTest(round == 0 ? START_ROUND_TOP : 0, START_ROUND_NODES, RANDOM), TEST_THREADS);
@@ -431,9 +450,11 @@ public class Filt3rVpnService extends VpnService {
             FailoverDialer viaNode = new FailoverDialer(manager, direct);
             NodeHealth health = new NodeHealth(manager, tester);
             manager.setFailureListener(health::onCurrentFailed);
-            manager.setBlacklistListener((node, verifiedDead, wasCurrent, wasPinned, strikes) ->
-                    Log.i(TAG, "blacklisted " + node.name + ": " + (verifiedDead ? "failover check found it dead" : "3 failures in a row")
-                            + ", current=" + wasCurrent + ", pinned=" + wasPinned + ", strike " + strikes));
+            manager.setBlacklistListener((node, verifiedDead, wasCurrent, wasPinned, strikes) -> {
+                Log.i(TAG, "blacklisted " + node.name + ": " + (verifiedDead ? "failover check found it dead" : "3 failures in a row")
+                        + ", current=" + wasCurrent + ", pinned=" + wasPinned + ", strike " + strikes);
+                saveCertBlacklist(getFilesDir(), manager);
+            });
             UpstreamNameResolver names = new UpstreamNameResolver(new DnsCryptUpstream(testStamp, viaNode));
             HttpsFetcher listFetcher = new HttpsFetcher(viaNode, names);
             ResolverStamp dnsStamp = parseStampOrDefault(settings.resolverStamp());
@@ -968,7 +989,7 @@ public class Filt3rVpnService extends VpnService {
                         try {
                             r.manager.recordTest(node, r.tester.test(node));
                         } catch (IOException | RuntimeException e) {
-                            r.manager.recordFailure(node, "pin test failed, " + e.getClass().getSimpleName());
+                            r.manager.recordFailure(node, "pin test failed, " + e.getClass().getSimpleName(), e);
                             notice.set(s.getString(R.string.vpn_notice_node_no_answer, node.name));
                             return;
                         }
@@ -1083,7 +1104,8 @@ public class Filt3rVpnService extends VpnService {
                 return false;
             }
             if (one == null || store.supplies(one)) { // another address joins only after a restart
-                manager.setNodes(store.load());
+                manager.setNodesAfterUpdate(store.load());
+                saveCertBlacklist(getFilesDir(), manager); // an update clears the permanent blacklisting
                 Log.i(TAG, "subscriptions updated: " + manager.summary());
             }
             return one != null || !store.anyFailed();
@@ -1096,7 +1118,8 @@ public class Filt3rVpnService extends VpnService {
             }
             try {
                 store.update(fetcher, names, true);
-                manager.setNodes(store.load());
+                manager.setNodesAfterUpdate(store.load());
+                saveCertBlacklist(getFilesDir(), manager);
                 Log.i(TAG, "subscriptions updated: " + manager.summary());
             } catch (IOException e) {
                 Log.w(TAG, "subscription update failed: " + e.getMessage());

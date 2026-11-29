@@ -2,6 +2,7 @@ package com.bridge.filt3r.core.nodes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,6 +27,7 @@ public final class NodeManager {
     public static final int FAILURES_TO_BLACKLIST = 3;
     static final long BLACKLIST_BASE_MS = 5 * 60_000L;
     static final long BLACKLIST_MAX_MS = 60 * 60_000L;
+    private static final long PERMANENT = Long.MAX_VALUE; // blacklistedUntil: until the node list is replaced
     private static final int SAMPLES = 5;
 
     /** A node is fast when its median test time is under this (ms). */
@@ -223,7 +225,7 @@ public final class NodeManager {
                 for (Entry e : entries.values()) {
                     e.failures = 0;
                     e.strikes = 0;
-                    e.blacklistedUntil = 0;
+                    e.blacklistedUntil = e.blacklistedUntil == PERMANENT ? PERMANENT : 0;
                 }
                 changed = reselect(current);
             }
@@ -236,10 +238,23 @@ public final class NodeManager {
     }
 
     /**
-     * Replaces the node list with a fresh subscription result. Test times of nodes that are still
-     * listed are kept; failures and blacklisting start over.
+     * Replaces the node list after the node files changed but no subscription was downloaded (a node
+     * was added or removed). Test times of nodes that are still listed are kept; failures and timed
+     * blacklisting start over, but a node blacklisted for good (see {@link PermanentNodeException}) stays out.
      */
     public void setNodes(List<Node> nodes) {
+        replaceNodes(nodes, true);
+    }
+
+    /**
+     * Replaces the node list with a fresh subscription result. Test times of nodes that are still
+     * listed are kept; failures and every blacklisting, permanent ones too, start over.
+     */
+    public void setNodesAfterUpdate(List<Node> nodes) {
+        replaceNodes(nodes, false);
+    }
+
+    private void replaceNodes(List<Node> nodes, boolean keepPermanent) {
         boolean changed;
         Node unpinned = null;
         synchronized (this) {
@@ -266,6 +281,9 @@ public final class NodeManager {
                     System.arraycopy(before.outcomes, 0, e.outcomes, 0, SAMPLES);
                     e.outcomeCount = before.outcomeCount;
                     e.outcomeNext = before.outcomeNext;
+                    if (keepPermanent && before.blacklistedUntil == PERMANENT) {
+                        e.blacklistedUntil = PERMANENT;
+                    }
                 }
                 entries.put(k, e);
                 order.add(k);
@@ -457,12 +475,25 @@ public final class NodeManager {
         }
     }
 
+    /** {@link #recordFailure(Node, String, Throwable)} for a failure that has no exception. */
+    public void recordFailure(Node node, String reason) {
+        recordFailure(node, reason, null);
+    }
+
     /**
      * A connection or test through this node failed; the third one in a row blacklists it. Ignored
      * while the device has no network. A node that fails again right after its blacklisting ended
-     * is blacklisted again for twice as long.
+     * is blacklisted again for twice as long. A {@link PermanentNodeException} (as the cause or
+     * anywhere in its chain) blacklists the node at once, until the next {@link #setNodesAfterUpdate}.
      */
-    public void recordFailure(Node node, String reason) {
+    public void recordFailure(Node node, String reason, Throwable cause) {
+        for (Throwable t = cause; t != null; t = t.getCause()) {
+            if (t instanceof PermanentNodeException) {
+                diagnose("permanent failure " + node.name + ": " + reason);
+                kill(node, true);
+                return;
+            }
+        }
         boolean changed = false;
         Node unpinned = null;
         FailureListener fl = null;
@@ -481,7 +512,7 @@ public final class NodeManager {
             isCurrent = e == current;
             if ((failures = ++e.failures) >= FAILURES_TO_BLACKLIST) {
                 wasCurrent = e == current;
-                changed = blacklist(e);
+                changed = blacklist(e, false);
                 unpinned = lastUnpinned;
                 strikes = e.strikes;
                 bl = blacklistListener;
@@ -508,6 +539,11 @@ public final class NodeManager {
      * as {@link #recordFailure}.
      */
     public void markDead(Node node) {
+        kill(node, false);
+    }
+
+    /** Blacklists at once; {@code permanent} keeps it out until the next {@link #setNodesAfterUpdate}, whatever the clock says. */
+    private void kill(Node node, boolean permanent) {
         boolean changed;
         Node unpinned;
         BlacklistListener bl;
@@ -515,13 +551,13 @@ public final class NodeManager {
         int strikes;
         synchronized (this) {
             Entry e = entries.get(key(node));
-            if (!online || e == null || blacklisted(e)) {
+            if (!online || e == null || e.blacklistedUntil == PERMANENT || (blacklisted(e) && !permanent)) {
                 return;
             }
             e.lastTriedAt = clock.getAsLong();
             e.addOutcome(false);
             wasCurrent = e == current;
-            changed = blacklist(e);
+            changed = blacklist(e, permanent);
             unpinned = lastUnpinned;
             strikes = e.strikes;
             bl = blacklistListener;
@@ -536,11 +572,11 @@ public final class NodeManager {
     }
 
     /** Blacklists the entry (lock held). Sets {@link #lastUnpinned}. @return true if the current node changed */
-    private boolean blacklist(Entry e) {
+    private boolean blacklist(Entry e, boolean permanent) {
         lastUnpinned = null;
         long span = Math.min(BLACKLIST_BASE_MS << Math.min(e.strikes, 10), BLACKLIST_MAX_MS);
         e.strikes++;
-        e.blacklistedUntil = clock.getAsLong() + span;
+        e.blacklistedUntil = permanent ? PERMANENT : clock.getAsLong() + span;
         if (key(e.node).equals(pinned)) {
             pinned = null;
             lastUnpinned = e.node;
@@ -669,6 +705,32 @@ public final class NodeManager {
             e.next = c % SAMPLES;
             e.lastTestAt = now - r.ageMs;
         }
+    }
+
+    /** Keys ({@code host:port}) of the nodes blacklisted for good, to save between runs. */
+    public synchronized List<String> exportPermanent() {
+        List<String> out = new ArrayList<>();
+        for (String k : order) {
+            if (entries.get(k).blacklistedUntil == PERMANENT) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /** Blacklists the listed nodes for good again after a restart; keys of nodes that are not listed are ignored. */
+    public void restorePermanent(Collection<String> keys) {
+        boolean changed;
+        synchronized (this) {
+            for (String k : keys) {
+                Entry e = entries.get(k);
+                if (e != null) {
+                    e.blacklistedUntil = PERMANENT;
+                }
+            }
+            changed = reselect(current);
+        }
+        notifyChange(changed);
     }
 
     /** Counts only: no addresses, no passwords. */
