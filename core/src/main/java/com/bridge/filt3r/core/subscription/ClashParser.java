@@ -107,6 +107,8 @@ final class ClashParser {
         return null;
     }
 
+    private static final String[] TROJAN_OTHER_TRANSPORT = {"reality-opts", "ss-opts", "shadow-tls-opts", "restls-opts", "jls-opts"};
+
     /** A Clash trojan proxy's fields under the option names of a trojan:// link, which TrojanNode checks. */
     private static Map<String, String> trojanOptions(Map<String, String> m) {
         Map<String, String> q = new HashMap<>();
@@ -117,6 +119,11 @@ final class ClashParser {
         }
         if (!q.containsKey("sni") && m.containsKey("servername")) {
             q.put("sni", m.get("servername"));
+        }
+        for (String key : TROJAN_OTHER_TRANSPORT) {
+            if (m.containsKey(key)) {
+                q.put("plugin", key); // Reality, Shadowsocks or TLS-in-TLS wrapping: not plain TLS over TCP
+            }
         }
         return q;
     }
@@ -150,8 +157,9 @@ final class ClashParser {
         }
         String key = pair.substring(0, colon).trim();
         String value = unquote(pair.substring(colon + 1).trim());
-        if (!key.isEmpty() && !value.isEmpty()) {
-            out.putIfAbsent(key, value);
+        // A nested option block ("reality-opts:") has an empty value on its own line; the key alone matters.
+        if (!key.isEmpty() && (!value.isEmpty() || key.endsWith("-opts"))) {
+            out.putIfAbsent(key, value.isEmpty() ? "{}" : value);
         }
     }
 

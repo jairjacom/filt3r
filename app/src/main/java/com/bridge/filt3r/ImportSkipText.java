@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** The skip counts of a subscription import as short lines: unsupported protocols by name, Trojan refusals by reason. */
-final class ImportSkipText {
+/**
+ * The words for what an import left out: the skip counts of a subscription as short lines (unsupported
+ * protocols by name, Trojan refusals by reason), and the sentence for one refused Trojan link.
+ */
+public final class ImportSkipText {
 
     private ImportSkipText() {
     }
@@ -22,14 +25,14 @@ final class ImportSkipText {
         if (!skips.unsupported().isEmpty()) {
             List<String> parts = new ArrayList<>();
             for (Map.Entry<String, Integer> e : skips.unsupported().entrySet()) {
-                parts.add(protocolName(e.getKey()) + " " + e.getValue());
+                parts.add(context.getString(R.string.import_skip_protocol, protocolName(e.getKey()), e.getValue()));
             }
             out.append(context.getString(R.string.import_skip_unsupported, String.join(", ", parts)));
         }
         if (!skips.refused().isEmpty()) {
             List<String> parts = new ArrayList<>();
             for (Map.Entry<Reason, Integer> e : skips.refused().entrySet()) {
-                parts.add(context.getString(reasonText(e.getKey()), e.getValue()));
+                parts.add(context.getString(countText(e.getKey()), e.getValue()));
             }
             if (out.length() > 0) {
                 out.append('\n');
@@ -39,7 +42,18 @@ final class ImportSkipText {
         return out.toString();
     }
 
-    private static int reasonText(Reason reason) {
+    /** The sentence shown when the user tries to add one Trojan link that fails the rules. */
+    public static int refusal(Reason reason) {
+        return switch (reason) {
+            case INSECURE_CERTIFICATE -> R.string.nodes_add_trojan_insecure;
+            case NO_SERVER_NAME -> R.string.nodes_add_trojan_no_server_name;
+            case HOST_NAME -> R.string.nodes_add_trojan_host_name;
+            case OTHER_TRANSPORT -> R.string.nodes_add_trojan_transport;
+        };
+    }
+
+    /** The count phrase for a subscription import, with the count as its argument. */
+    private static int countText(Reason reason) {
         return switch (reason) {
             case INSECURE_CERTIFICATE -> R.string.import_skip_insecure;
             case NO_SERVER_NAME -> R.string.import_skip_no_server_name;

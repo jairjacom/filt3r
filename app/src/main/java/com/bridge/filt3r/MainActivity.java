@@ -1345,7 +1345,12 @@ public class MainActivity extends Activity
         if (error != null) {
             sb.append('\n').append(getString(R.string.main_subscription_failed, error));
         }
-        ImportSkips skips = NodeStore.lastSkips(slot);
+        ImportSkips skips = null;
+        for (Settings.Subscription sub : settings.subscriptions()) {
+            if (sub.slot == slot) {
+                skips = NodeStore.lastSkips(getFilesDir(), sub);
+            }
+        }
         String skipText = skips == null ? "" : ImportSkipText.describe(this, skips);
         if (!skipText.isEmpty()) {
             sb.append('\n').append(skipText);

@@ -1083,7 +1083,7 @@ public class Filt3rVpnService extends VpnService {
                 return false;
             }
             if (one == null || store.supplies(one)) { // another address joins only after a restart
-                manager.setNodes(store.load());
+                manager.setNodesAfterUpdate(store.load());
                 Log.i(TAG, "subscriptions updated: " + manager.summary());
             }
             return one != null || !store.anyFailed();
@@ -1096,7 +1096,7 @@ public class Filt3rVpnService extends VpnService {
             }
             try {
                 store.update(fetcher, names, true);
-                manager.setNodes(store.load());
+                manager.setNodesAfterUpdate(store.load());
                 Log.i(TAG, "subscriptions updated: " + manager.summary());
             } catch (IOException e) {
                 Log.w(TAG, "subscription update failed: " + e.getMessage());

@@ -3,6 +3,7 @@ package com.bridge.filt3r.ui;
 import android.content.Context;
 import android.view.View;
 
+import com.bridge.filt3r.ImportSkipText;
 import com.bridge.filt3r.R;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeUri;
@@ -83,7 +84,7 @@ public final class LinkImport {
         try {
             node = NodeUri.parse(link);
         } catch (TrojanRejectedException e) {
-            Messages.show(anchor, context.getString(refusalText(e.reason())));
+            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
             return;
         } catch (IllegalArgumentException e) {
             Messages.show(anchor, context.getString(R.string.nodes_add_bad, e.getMessage()));
@@ -106,15 +107,6 @@ public final class LinkImport {
                             : R.string.nodes_add_failed), Snackbar.LENGTH_SHORT);
                     afterAdded.run();
                 });
-    }
-
-    private static int refusalText(TrojanRejectedException.Reason reason) {
-        return switch (reason) {
-            case INSECURE_CERTIFICATE -> R.string.nodes_add_trojan_insecure;
-            case NO_SERVER_NAME -> R.string.nodes_add_trojan_no_server_name;
-            case HOST_NAME -> R.string.nodes_add_trojan_host_name;
-            case OTHER_TRANSPORT -> R.string.nodes_add_trojan_transport;
-        };
     }
 
     /** Puts the address in the first free subscription slot, after the user agrees. */

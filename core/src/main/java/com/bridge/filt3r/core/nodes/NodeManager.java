@@ -237,10 +237,23 @@ public final class NodeManager {
     }
 
     /**
-     * Replaces the node list with a fresh subscription result. Test times of nodes that are still
-     * listed are kept; failures and blacklisting start over.
+     * Replaces the node list after the node files changed but no subscription was downloaded (a node
+     * was added or removed). Test times of nodes that are still listed are kept; failures and timed
+     * blacklisting start over, but a node blacklisted for good (see {@link PermanentNodeException}) stays out.
      */
     public void setNodes(List<Node> nodes) {
+        replaceNodes(nodes, true);
+    }
+
+    /**
+     * Replaces the node list with a fresh subscription result. Test times of nodes that are still
+     * listed are kept; failures and every blacklisting, permanent ones too, start over.
+     */
+    public void setNodesAfterUpdate(List<Node> nodes) {
+        replaceNodes(nodes, false);
+    }
+
+    private void replaceNodes(List<Node> nodes, boolean keepPermanent) {
         boolean changed;
         Node unpinned = null;
         synchronized (this) {
@@ -267,6 +280,9 @@ public final class NodeManager {
                     System.arraycopy(before.outcomes, 0, e.outcomes, 0, SAMPLES);
                     e.outcomeCount = before.outcomeCount;
                     e.outcomeNext = before.outcomeNext;
+                    if (keepPermanent && before.blacklistedUntil == PERMANENT) {
+                        e.blacklistedUntil = PERMANENT;
+                    }
                 }
                 entries.put(k, e);
                 order.add(k);

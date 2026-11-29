@@ -81,7 +81,15 @@ class PermanentFailureTest {
     @Test
     void aSubscriptionUpdateGivesTheNodeAnotherChance() {
         manager.recordFailure(a, "dial failed", new BadCertificate());
-        manager.setNodes(List.of(a, b));
+        manager.setNodesAfterUpdate(List.of(a, b));
         assertEquals(0, manager.blacklistedCount());
+    }
+
+    @Test
+    void addingOrRemovingAPastedNodeDoesNotGiveItAnotherChance() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        manager.setNodes(List.of(a, b, TestSupport.node("c.example")));
+        assertEquals(1, manager.blacklistedCount());
+        assertSame(b, manager.current());
     }
 }
