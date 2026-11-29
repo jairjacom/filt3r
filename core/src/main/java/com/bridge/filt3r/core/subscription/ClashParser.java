@@ -4,15 +4,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.trojan.TrojanNode;
 
 /**
- * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss} entries
- * (name, server, port, cipher, password). Not a YAML parser: it handles the two shapes Clash
+ * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss} and
+ * {@code type: trojan} entries. Not a YAML parser: it handles the two shapes Clash
  * files use for a proxy, a block ("- name: x" followed by indented keys) and a flow map
  * ("- {name: x, server: y}"). Everything else (other proxy types, entries with a plugin, the
  * rest of the file) is skipped; skipped proxies are counted.
@@ -63,28 +65,60 @@ final class ClashParser {
 
         Set<String> seen = new LinkedHashSet<>();
         List<Node> nodes = new ArrayList<>();
-        int skipped = 0;
+        ImportSkips skips = new ImportSkips();
         for (Map<String, String> m : items) {
-            ShadowsocksNode n = toNode(m);
-            if (n == null) {
-                skipped++;
-            } else if (seen.add(n.host + ":" + n.port)) {
+            Node n = toNode(m, skips);
+            if (n != null && seen.add(n.host + ":" + n.port)) {
                 nodes.add(n);
             }
         }
-        return new SubscriptionParser.Result(nodes, skipped);
+        return new SubscriptionParser.Result(nodes, skips);
     }
 
-    private static ShadowsocksNode toNode(Map<String, String> m) {
-        if (!"ss".equals(m.get("type")) || m.containsKey("plugin")) {
-            return null;
-        }
+    /** The node of one proxy, or null after counting why it is left out. */
+    private static Node toNode(Map<String, String> m, ImportSkips skips) {
+        String type = m.get("type");
         try {
-            return ShadowsocksNode.of(m.get("cipher"), m.get("password"), m.get("server"),
-                    Integer.parseInt(m.get("port")), m.get("name"));
-        } catch (IllegalArgumentException | NullPointerException e) {
+            if ("ss".equals(type)) {
+                if (m.containsKey("plugin")) {
+                    skips.countOther();
+                    return null;
+                }
+                return ShadowsocksNode.of(m.get("cipher"), m.get("password"), m.get("server"),
+                        Integer.parseInt(m.get("port")), m.get("name"));
+            }
+            if ("trojan".equals(type)) {
+                return TrojanNode.of(m.get("password"), m.get("server"), Integer.parseInt(m.get("port")),
+                        trojanOptions(m), m.get("name"));
+            }
+        } catch (IllegalArgumentException e) {
+            skips.record(e);
+            return null;
+        } catch (NullPointerException e) { // a missing field
+            skips.countOther();
             return null;
         }
+        String scheme = type == null ? "" : type.toLowerCase(Locale.ROOT);
+        if (scheme.matches("[a-z][a-z0-9]{0,15}")) {
+            skips.countUnsupported(scheme);
+        } else {
+            skips.countOther();
+        }
+        return null;
+    }
+
+    /** A Clash trojan proxy's fields under the option names of a trojan:// link, which TrojanNode checks. */
+    private static Map<String, String> trojanOptions(Map<String, String> m) {
+        Map<String, String> q = new HashMap<>();
+        for (String key : new String[] {"sni", "peer", "network", "skip-cert-verify", "flow", "plugin"}) {
+            if (m.containsKey(key)) {
+                q.put(key, m.get(key));
+            }
+        }
+        if (!q.containsKey("sni") && m.containsKey("servername")) {
+            q.put("sni", m.get("servername"));
+        }
+        return q;
     }
 
     /** "{a: 1, b: 'x, y'}" into the map; commas inside quotes do not split. */

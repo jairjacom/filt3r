@@ -4,7 +4,11 @@ import android.content.Context;
 import android.view.View;
 
 import com.bridge.filt3r.R;
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.trojan.TrojanNode;
+import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -19,9 +23,9 @@ public final class LinkImport {
     }
 
     /**
-     * The first ss:// link in the text, else the first https:// one, else null. A node link wins because a
-     * chat post often has a channel link before it. Quotes, brackets and sentence punctuation around the
-     * link are cut off.
+     * The first ss:// link in the text, else the first trojan:// one, else the first https:// one, else
+     * null. A node link wins because a chat post often has a channel link before it. Quotes, brackets and
+     * sentence punctuation around the link are cut off.
      */
     static String firstLink(CharSequence text) {
         if (text == null) {
@@ -29,6 +33,9 @@ public final class LinkImport {
         }
         String s = text.toString();
         String link = linkAfter(s, "ss://");
+        if (link == null) {
+            link = linkAfter(s, "trojan://");
+        }
         return link != null ? link : linkAfter(s, "https://");
     }
 
@@ -57,19 +64,27 @@ public final class LinkImport {
         String link = firstLink(text);
         if (link == null) {
             Messages.show(anchor, context.getString(R.string.link_import_none));
-        } else if (link.regionMatches(true, 0, "ss://", 0, 5)) {
+        } else if (isNodeLink(link)) {
             addNode(context, anchor, link, nodes, afterNodeAdded);
         } else {
             addSubscription(context, anchor, link, settings);
         }
     }
 
+    /** True for a text that starts like a node link we can read (ss:// or trojan://). */
+    static boolean isNodeLink(String link) {
+        return link.regionMatches(true, 0, "ss://", 0, 5) || link.regionMatches(true, 0, "trojan://", 0, 9);
+    }
+
     /** Checks a node link and asks before adding it. */
     static void addNode(Context context, View anchor, String link, NodesPanel.Backend backend,
             Runnable afterAdded) {
-        ShadowsocksNode node;
+        Node node;
         try {
-            node = ShadowsocksNode.parse(link);
+            node = NodeUri.parse(link);
+        } catch (TrojanRejectedException e) {
+            Messages.show(anchor, context.getString(refusalText(e.reason())));
+            return;
         } catch (IllegalArgumentException e) {
             Messages.show(anchor, context.getString(R.string.nodes_add_bad, e.getMessage()));
             return;
@@ -78,8 +93,12 @@ public final class LinkImport {
             Messages.show(anchor, context.getString(R.string.nodes_add_hostname));
             return;
         }
-        Dialogs.confirm(context, context.getString(R.string.nodes_add_title),
-                context.getString(R.string.nodes_add_message, node.host, node.port, node.suite.methodName),
+        String message = node instanceof TrojanNode
+                ? context.getString(R.string.nodes_add_message_trojan, node.host, node.port,
+                        ((TrojanNode) node).serverName)
+                : context.getString(R.string.nodes_add_message, node.host, node.port,
+                        ((ShadowsocksNode) node).suite.methodName);
+        Dialogs.confirm(context, context.getString(R.string.nodes_add_title), message,
                 context.getString(R.string.nodes_add_action), () -> {
                     int result = backend.addManualNode(node);
                     Messages.show(anchor, context.getString(result == NodesPanel.Backend.ADD_OK ? R.string.nodes_added
@@ -87,6 +106,15 @@ public final class LinkImport {
                             : R.string.nodes_add_failed), Snackbar.LENGTH_SHORT);
                     afterAdded.run();
                 });
+    }
+
+    private static int refusalText(TrojanRejectedException.Reason reason) {
+        return switch (reason) {
+            case INSECURE_CERTIFICATE -> R.string.nodes_add_trojan_insecure;
+            case NO_SERVER_NAME -> R.string.nodes_add_trojan_no_server_name;
+            case HOST_NAME -> R.string.nodes_add_trojan_host_name;
+            case OTHER_TRANSPORT -> R.string.nodes_add_trojan_transport;
+        };
     }
 
     /** Puts the address in the first free subscription slot, after the user agrees. */

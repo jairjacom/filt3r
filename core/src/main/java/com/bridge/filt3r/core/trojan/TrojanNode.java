@@ -79,6 +79,21 @@ public final class TrojanNode extends Node {
         String host = endpoint.host();
         int port = endpoint.port();
 
+        return of(password, host, port, query, name);
+    }
+
+    /**
+     * The same checks as {@link #parse}, for fields that did not come from a link (a Clash proxy).
+     *
+     * @param query link option names in lower case: sni, peer, type, network, security, headertype, flow,
+     *              plugin, allowinsecure, insecure, skip-cert-verify
+     * @throws TrojanRejectedException  if the node is not usable under ADR 0007
+     * @throws IllegalArgumentException if the password, host or port is missing or invalid
+     */
+    public static TrojanNode of(String password, String host, int port, Map<String, String> query, String name) {
+        if (password == null || password.isEmpty() || host == null || host.isEmpty() || port < 1 || port > 65535) {
+            throw new IllegalArgumentException("missing password or host, or bad port");
+        }
         if (usesOtherTransport(query)) {
             throw new TrojanRejectedException(Reason.OTHER_TRANSPORT);
         }
@@ -95,7 +110,7 @@ public final class TrojanNode extends Node {
         if (!SERVER_NAME.matcher(serverName).matches() || IpLiteral.parse(serverName) != null) {
             throw new TrojanRejectedException(Reason.NO_SERVER_NAME);
         }
-        return new TrojanNode(password, host, port, serverName, name);
+        return new TrojanNode(password, host, port, serverName, cleanName(name == null ? "" : name));
     }
 
     @Override

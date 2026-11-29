@@ -29,7 +29,7 @@ public final class FailoverDialer implements Dialer {
         try {
             return dialerFor(node).dial(address, port, timeoutMs);
         } catch (IOException e) {
-            manager.recordFailure(node, "dial failed, " + e.getClass().getSimpleName());
+            manager.recordFailure(node, "dial failed, " + e.getClass().getSimpleName(), e);
             throw new NodeDialException("node unreachable", e);
         }
     }

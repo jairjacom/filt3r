@@ -23,7 +23,7 @@ class SubscriptionParserSip008Test {
         assertEquals(1, r.nodes.size()); // the duplicate is dropped
         assertEquals("203.0.113.5", r.nodes.get(0).host);
         assertEquals(8388, r.nodes.get(0).port);
-        assertEquals(1, r.skipped); // the plugin entry
+        assertEquals(1, r.skips.total()); // the plugin entry
     }
 
     @Test

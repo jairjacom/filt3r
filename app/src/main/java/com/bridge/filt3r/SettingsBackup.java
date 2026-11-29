@@ -23,6 +23,7 @@ final class SettingsBackup {
         int rulesSkipped;
         int subscriptions;
         int nodes;
+        int nodesSkipped; // Trojan nodes in the file that fail the Trojan rules
     }
 
     private SettingsBackup() {
@@ -69,6 +70,7 @@ final class SettingsBackup {
             settings.saveAppRules(b.appRules); // replaces the phone's rules, like the exempt list
         }
         r.appRulesSkipped = b.appRulesSkipped;
+        r.nodesSkipped = b.manualNodesSkipped;
         for (BackupFormat.Rule rule : b.rules) {
             try {
                 overrides.set(rule.host, rule.allow);

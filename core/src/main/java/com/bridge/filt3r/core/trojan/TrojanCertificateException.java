@@ -1,12 +1,12 @@
 package com.bridge.filt3r.core.trojan;
 
-import java.io.IOException;
+import com.bridge.filt3r.core.nodes.PermanentNodeException;
 
 /**
  * The server's certificate did not pass the check against its server name. This never fixes itself,
- * so the node manager should blacklist the node at once (ADR 0007). Nothing does that yet: ticket 03.
+ * so the node manager blacklists the node at once, until the next subscription update (ADR 0007).
  */
-public final class TrojanCertificateException extends IOException {
+public final class TrojanCertificateException extends PermanentNodeException {
 
     TrojanCertificateException(Throwable cause) {
         super("certificate check failed", cause);

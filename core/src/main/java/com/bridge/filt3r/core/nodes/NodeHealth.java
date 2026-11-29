@@ -98,7 +98,7 @@ public final class NodeHealth {
                     try {
                         manager.recordTest(n, probe.test(n));
                     } catch (IOException | RuntimeException e) {
-                        manager.recordFailure(n, "standby test failed, " + e.getClass().getSimpleName());
+                        manager.recordFailure(n, "standby test failed, " + e.getClass().getSimpleName(), e);
                     } finally {
                         done.countDown();
                     }

@@ -16,21 +16,21 @@ import com.bridge.filt3r.core.util.Text;
 /**
  * Reads a subscription body into nodes. Accepted: (a) a JSON array of
  * {server, server_port, password, method, plugin, remarks} (Shadowmere), (b) base64 text of
- * newline-separated ss:// URLs, (c) plain ss:// lines, (d) a Clash YAML file (its type: ss
- * proxies), (e) a SIP008 online configuration: a JSON object whose "servers" holds the same
- * entries as (a). Entries we cannot use (plugins, other
- * ciphers, malformed) are skipped and counted, never fatal.
+ * newline-separated node links (ss://, trojan://), (c) plain node link lines, (d) a Clash YAML file
+ * (its type: ss and type: trojan proxies), (e) a SIP008 online configuration: a JSON object whose
+ * "servers" holds the same entries as (a). Entries we cannot use (plugins, other protocols, other
+ * ciphers, refused Trojan nodes, malformed) are skipped and counted, never fatal.
  */
 public final class SubscriptionParser {
 
-    /** The usable nodes (no duplicates) and how many entries were skipped. */
+    /** The usable nodes (no duplicates) and the entries that were left out. */
     public static final class Result {
         public final List<Node> nodes;
-        public final int skipped;
+        public final ImportSkips skips;
 
-        Result(List<Node> nodes, int skipped) {
+        Result(List<Node> nodes, ImportSkips skips) {
             this.nodes = nodes;
-            this.skipped = skipped;
+            this.skips = skips;
         }
     }
 
@@ -46,7 +46,7 @@ public final class SubscriptionParser {
         if (ClashParser.looksLikeClash(text)) {
             return ClashParser.parse(text);
         }
-        if (!text.contains("ss://")) {
+        if (!text.contains("://")) {
             text = decodeBase64Text(text);
         }
         return fromLines(text);
@@ -62,16 +62,16 @@ public final class SubscriptionParser {
         }
         Set<String> seen = new LinkedHashSet<>();
         List<Node> nodes = new ArrayList<>();
-        int skipped = 0;
+        ImportSkips skips = new ImportSkips();
         for (Object o : (List<?>) root) {
             ShadowsocksNode n = o instanceof Map ? fromEntry((Map<?, ?>) o) : null;
             if (n == null) {
-                skipped++;
+                skips.countOther();
             } else if (seen.add(n.host + ":" + n.port)) {
                 nodes.add(n);
             }
         }
-        return new Result(nodes, skipped);
+        return new Result(nodes, skips);
     }
 
     private static ShadowsocksNode fromEntry(Map<?, ?> m) {
@@ -99,7 +99,7 @@ public final class SubscriptionParser {
     private static Result fromLines(String text) {
         Set<String> seen = new LinkedHashSet<>();
         List<Node> nodes = new ArrayList<>();
-        int skipped = 0;
+        ImportSkips skips = new ImportSkips();
         for (String line : text.split("\\r?\\n")) {
             String l = line.trim();
             if (l.isEmpty()) {
@@ -111,13 +111,13 @@ public final class SubscriptionParser {
                     nodes.add(n);
                 }
             } catch (IllegalArgumentException e) {
-                skipped++;
+                skips.record(e);
             }
         }
-        if (nodes.isEmpty() && skipped == 0) {
-            throw new IllegalArgumentException("no ss:// entries found");
+        if (nodes.isEmpty() && skips.total() == 0) {
+            throw new IllegalArgumentException("no node links found");
         }
-        return new Result(nodes, skipped);
+        return new Result(nodes, skips);
     }
 
     private static String decodeBase64Text(String text) {

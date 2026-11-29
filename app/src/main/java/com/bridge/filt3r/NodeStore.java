@@ -6,6 +6,7 @@ import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeManager;
 import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.subscription.HostNameResolver;
+import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.subscription.SubscriptionParser;
 
 import java.io.File;
@@ -107,15 +108,22 @@ final class NodeStore {
     }
 
     private static final java.util.Map<Integer, String> ERRORS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, ImportSkips> SKIPS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Why the slot's last download failed (a short text without addresses), or null if it did not fail. */
     static String lastError(int slot) {
         return ERRORS.get(slot);
     }
 
+    /** What the slot's last successful download left out (unsupported protocols, refused Trojan nodes), or null. */
+    static ImportSkips lastSkips(int slot) {
+        return SKIPS.get(slot);
+    }
+
     /** Forgets a failure, for a slot whose address changed. */
     static void clearError(int slot) {
         ERRORS.remove(slot);
+        SKIPS.remove(slot);
     }
 
     private static String shorten(Exception e) {
@@ -219,8 +227,9 @@ final class NodeStore {
      */
     synchronized void updateOne(Settings.Subscription s, HttpsFetcher fetcher, NameResolver names) throws IOException {
         try {
-            List<Node> nodes = SubscriptionParser.parse(fetcher.get(s.url)).nodes;
-            List<Node> resolved = HostNameResolver.resolve(nodes, names);
+            SubscriptionParser.Result parsed = SubscriptionParser.parse(fetcher.get(s.url));
+            SKIPS.put(s.slot, parsed.skips);
+            List<Node> resolved = HostNameResolver.resolve(parsed.nodes, names);
             if (resolved.isEmpty()) {
                 throw new IOException("subscription held no usable node");
             }

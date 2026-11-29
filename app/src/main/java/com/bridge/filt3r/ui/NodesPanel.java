@@ -846,7 +846,7 @@ public class NodesPanel extends LinearLayout {
         android.content.ClipData clip = cm.getPrimaryClip();
         CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(context);
         String link = text == null ? "" : text.toString().trim();
-        if (!link.regionMatches(true, 0, "ss://", 0, 5)) {
+        if (!LinkImport.isNodeLink(link)) {
             Messages.show(this, context.getString(R.string.nodes_add_clipboard_empty));
             return;
         }

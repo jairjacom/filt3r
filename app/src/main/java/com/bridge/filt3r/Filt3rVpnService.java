@@ -968,7 +968,7 @@ public class Filt3rVpnService extends VpnService {
                         try {
                             r.manager.recordTest(node, r.tester.test(node));
                         } catch (IOException | RuntimeException e) {
-                            r.manager.recordFailure(node, "pin test failed, " + e.getClass().getSimpleName());
+                            r.manager.recordFailure(node, "pin test failed, " + e.getClass().getSimpleName(), e);
                             notice.set(s.getString(R.string.vpn_notice_node_no_answer, node.name));
                             return;
                         }

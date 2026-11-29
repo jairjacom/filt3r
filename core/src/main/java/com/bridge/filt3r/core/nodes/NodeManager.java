@@ -26,6 +26,7 @@ public final class NodeManager {
     public static final int FAILURES_TO_BLACKLIST = 3;
     static final long BLACKLIST_BASE_MS = 5 * 60_000L;
     static final long BLACKLIST_MAX_MS = 60 * 60_000L;
+    private static final long PERMANENT = Long.MAX_VALUE; // blacklistedUntil: until the node list is replaced
     private static final int SAMPLES = 5;
 
     /** A node is fast when its median test time is under this (ms). */
@@ -223,7 +224,7 @@ public final class NodeManager {
                 for (Entry e : entries.values()) {
                     e.failures = 0;
                     e.strikes = 0;
-                    e.blacklistedUntil = 0;
+                    e.blacklistedUntil = e.blacklistedUntil == PERMANENT ? PERMANENT : 0;
                 }
                 changed = reselect(current);
             }
@@ -457,12 +458,25 @@ public final class NodeManager {
         }
     }
 
+    /** {@link #recordFailure(Node, String, Throwable)} for a failure that has no exception. */
+    public void recordFailure(Node node, String reason) {
+        recordFailure(node, reason, null);
+    }
+
     /**
      * A connection or test through this node failed; the third one in a row blacklists it. Ignored
      * while the device has no network. A node that fails again right after its blacklisting ended
-     * is blacklisted again for twice as long.
+     * is blacklisted again for twice as long. A {@link PermanentNodeException} (as the cause or
+     * anywhere in its chain) blacklists the node at once, until the next {@link #setNodes}.
      */
-    public void recordFailure(Node node, String reason) {
+    public void recordFailure(Node node, String reason, Throwable cause) {
+        for (Throwable t = cause; t != null; t = t.getCause()) {
+            if (t instanceof PermanentNodeException) {
+                diagnose("permanent failure " + node.name + ": " + reason);
+                kill(node, true);
+                return;
+            }
+        }
         boolean changed = false;
         Node unpinned = null;
         FailureListener fl = null;
@@ -481,7 +495,7 @@ public final class NodeManager {
             isCurrent = e == current;
             if ((failures = ++e.failures) >= FAILURES_TO_BLACKLIST) {
                 wasCurrent = e == current;
-                changed = blacklist(e);
+                changed = blacklist(e, false);
                 unpinned = lastUnpinned;
                 strikes = e.strikes;
                 bl = blacklistListener;
@@ -508,6 +522,11 @@ public final class NodeManager {
      * as {@link #recordFailure}.
      */
     public void markDead(Node node) {
+        kill(node, false);
+    }
+
+    /** Blacklists at once; {@code permanent} keeps it out until the next {@link #setNodes}, whatever the clock says. */
+    private void kill(Node node, boolean permanent) {
         boolean changed;
         Node unpinned;
         BlacklistListener bl;
@@ -515,13 +534,13 @@ public final class NodeManager {
         int strikes;
         synchronized (this) {
             Entry e = entries.get(key(node));
-            if (!online || e == null || blacklisted(e)) {
+            if (!online || e == null || e.blacklistedUntil == PERMANENT || (blacklisted(e) && !permanent)) {
                 return;
             }
             e.lastTriedAt = clock.getAsLong();
             e.addOutcome(false);
             wasCurrent = e == current;
-            changed = blacklist(e);
+            changed = blacklist(e, permanent);
             unpinned = lastUnpinned;
             strikes = e.strikes;
             bl = blacklistListener;
@@ -536,11 +555,11 @@ public final class NodeManager {
     }
 
     /** Blacklists the entry (lock held). Sets {@link #lastUnpinned}. @return true if the current node changed */
-    private boolean blacklist(Entry e) {
+    private boolean blacklist(Entry e, boolean permanent) {
         lastUnpinned = null;
         long span = Math.min(BLACKLIST_BASE_MS << Math.min(e.strikes, 10), BLACKLIST_MAX_MS);
         e.strikes++;
-        e.blacklistedUntil = clock.getAsLong() + span;
+        e.blacklistedUntil = permanent ? PERMANENT : clock.getAsLong() + span;
         if (key(e.node).equals(pinned)) {
             pinned = null;
             lastUnpinned = e.node;
