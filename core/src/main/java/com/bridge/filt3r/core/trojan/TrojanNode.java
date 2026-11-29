@@ -168,7 +168,8 @@ public final class TrojanNode extends Node {
     }
 
     private static boolean usesOtherTransport(Map<String, String> q) {
-        return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("security"), "tls")
+        return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("network"), "tcp")
+                || isSetAndNot(q.get("security"), "tls")
                 || !q.getOrDefault("flow", "").isEmpty() || !q.getOrDefault("plugin", "").isEmpty();
     }
 
@@ -177,7 +178,7 @@ public final class TrojanNode extends Node {
     }
 
     private static boolean skipsCertificateCheck(Map<String, String> q) {
-        return isTrue(q.get("allowinsecure")) || isTrue(q.get("insecure"));
+        return isTrue(q.get("allowinsecure")) || isTrue(q.get("insecure")) || isTrue(q.get("skip-cert-verify"));
     }
 
     private static boolean isTrue(String value) {
@@ -187,11 +188,16 @@ public final class TrojanNode extends Node {
     /** Display text comes from outside: drop control and bidi/format characters and cap the length. */
     private static String cleanName(String text) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < text.length() && out.length() < MAX_NAME; i++) {
-            char c = text.charAt(i);
-            if (!Character.isISOControl(c) && Character.getType(c) != Character.FORMAT) {
-                out.append(c);
+        for (int i = 0; i < text.length();) {
+            int c = text.codePointAt(i);
+            i += Character.charCount(c);
+            if (Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) {
+                continue;
             }
+            if (out.length() + Character.charCount(c) > MAX_NAME) {
+                break; // never cut a character in half
+            }
+            out.appendCodePoint(c);
         }
         return out.toString();
     }

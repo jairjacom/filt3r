@@ -42,7 +42,7 @@ class TrojanNodeTest {
 
     @Test
     void tcpAndTlsParametersAreAccepted() {
-        TrojanNode.parse("trojan://pw@203.0.113.7:443?sni=example.org&type=tcp&security=tls&allowInsecure=0");
+        TrojanNode.parse("trojan://pw@203.0.113.7:443?sni=example.org&type=tcp&network=tcp&security=tls&allowInsecure=0");
     }
 
     @Test
@@ -59,9 +59,11 @@ class TrojanNodeTest {
 
     @Test
     void aNodeThatSkipsTheCertificateCheckIsRefused() {
-        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor("trojan://pw@203.0.113.7:443?sni=example.org&allowInsecure=1"));
-        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor("trojan://pw@203.0.113.7:443?sni=example.org&allowInsecure=true"));
-        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor("trojan://pw@203.0.113.7:443?sni=example.org&insecure=1"));
+        String base = "trojan://pw@203.0.113.7:443?sni=example.org&";
+        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor(base + "allowInsecure=1"));
+        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor(base + "allowInsecure=true"));
+        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor(base + "insecure=1"));
+        assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor(base + "skip-cert-verify=true"));
     }
 
     @Test
@@ -84,6 +86,8 @@ class TrojanNodeTest {
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "type=ws&path=%2Fx"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "type=grpc"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "type=h2"));
+        assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "network=ws"));
+        assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "network=grpc"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "security=reality"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "security=none"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "flow=xtls-rprx-vision"));
@@ -126,5 +130,15 @@ class TrojanNodeTest {
 
         String longName = TrojanNode.parse("trojan://pw@203.0.113.7:443?sni=example.org#" + "n".repeat(1000)).name;
         assertEquals(100, longName.length());
+    }
+
+    @Test
+    void aCappedNameNeverEndsInHalfACharacter() {
+        // 99 letters then a character outside the BMP (two chars): 100 would cut it in half
+        String link = "trojan://pw@203.0.113.7:443?sni=example.org#" + "n".repeat(99) + "%F0%9F%98%80";
+
+        String name = TrojanNode.parse(link).name;
+
+        assertEquals("n".repeat(99), name);
     }
 }

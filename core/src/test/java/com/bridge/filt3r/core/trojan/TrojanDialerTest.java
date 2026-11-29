@@ -183,8 +183,10 @@ class TrojanDialerTest {
         assertEquals('\n', all[57]);
         assertEquals(1, all[58]); // CONNECT
         assertEquals(4, all[59]); // IPv6
-        assertEquals(0x20, all[60]);
-        assertEquals(0x01, all[61]);
+        assertEquals(PASSWORD_HASH, new String(all, 0, 56, StandardCharsets.US_ASCII));
+        byte[] address = new byte[16];
+        System.arraycopy(all, 60, address, 0, 16);
+        assertArrayEquals(new byte[] {0x20, 0x01, 0x0d, (byte) 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, address);
         assertEquals(0x1F, all[76] & 0xFF); // port 8080 = 0x1F90
         assertEquals(0x90, all[77] & 0xFF);
         assertEquals('\r', all[78]);
