@@ -835,8 +835,20 @@ public class NodesPanel extends LinearLayout {
     }
 
     private static String protocolLabel(Context context, Node node) {
-        return context.getString(node.protocol() == Node.Protocol.TROJAN
-                ? R.string.nodes_protocol_trojan : R.string.nodes_protocol_ss);
+        switch (node.protocol()) {
+            case SHADOWSOCKS:
+                return context.getString(R.string.nodes_protocol_ss);
+            case TROJAN:
+                return context.getString(R.string.nodes_protocol_trojan);
+            default:
+                throw new IllegalStateException("no label for " + node.protocol());
+        }
+    }
+
+    /** What a screen reader says: "SS" would be read letter by letter. */
+    private static String protocolSaid(Context context, Node node) {
+        return node.protocol() == Node.Protocol.SHADOWSOCKS
+                ? context.getString(R.string.nodes_said_protocol_ss) : protocolLabel(context, node);
     }
 
     private static String sourceTag(Context context, int source) {
@@ -1104,7 +1116,7 @@ public class NodesPanel extends LinearLayout {
             if (!loc.countryCode.isEmpty()) {
                 said.append(", ").append(loc.countryCode);
             }
-            said.append(", ").append(protocolLabel(getContext(), n.node));
+            said.append(", ").append(protocolSaid(getContext(), n.node));
             said.append(", ").append(n.medianMs >= 0
                     ? getContext().getString(R.string.nodes_said_ms, n.medianMs)
                     : getContext().getString(R.string.nodes_not_measured));

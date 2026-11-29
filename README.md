@@ -6,8 +6,8 @@ An Android VPN app that filters DNS and sends your traffic through a Shadowsocks
   switch), your own allow and block rules, and an optional IP blocklist. Blocked names are answered with a
   local address (127.0.0.1 or ::1).
 - **Encrypted DNS.** DNSCrypt or DNS-over-HTTPS, with the queries sent through the tunnel.
-- **Shadowsocks and Trojan tunnel.** Add nodes from `ss://` or `trojan://` links or a Clash, SIP008 or plain
-  subscription. Trojan nodes need a certificate the phone can check. The app tests
+- **Shadowsocks and Trojan tunnel.** Add nodes from `ss://` or `trojan://` links or a Clash or plain
+  subscription (SIP008 for Shadowsocks). Trojan nodes need a certificate the phone can check. The app tests
   them, picks the fastest, switches when the current one dies and retries blacklisted ones later.
 - **Failure mode.** Block all traffic when no node works, or connect directly. Your choice.
 - **Exempt apps.** Pick apps that bypass the VPN.
@@ -37,7 +37,7 @@ Settings > About.
 
 ## Privacy
 
-filt3r sends no data to its author. It talks to your Shadowsocks nodes, your DNS resolver, and the
+filt3r sends no data to its author. It talks to your Shadowsocks and Trojan nodes, your DNS resolver, and the
 subscription and block-list URLs you configure. Block lists are downloaded through your node, so the
 servers hosting them see the node's address, not yours. All block lists start switched off.
 

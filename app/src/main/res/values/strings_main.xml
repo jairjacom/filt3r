@@ -274,6 +274,7 @@
     <string name="nodes_detail_protocol">Protocol</string>
     <string name="nodes_protocol_ss">SS</string>
     <string name="nodes_protocol_trojan">Trojan</string>
+    <string name="nodes_said_protocol_ss">Shadowsocks</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>
     <string name="nodes_unpin">Unpin</string>
