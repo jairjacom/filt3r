@@ -85,6 +85,7 @@ public class AppsPanel extends LinearLayout {
     private boolean refreshing;
     private final MaterialSwitch[] toggles = new MaterialSwitch[UniversalToggle.Box.values().length];
     private final TextView systemCard;
+    private ListView list;
     private final TextView empty;
     private List<InstalledApps.App> installed = new ArrayList<>();
     private final Map<String, InstalledApps.App> byPackage = new HashMap<>();
@@ -155,13 +156,6 @@ public class AppsPanel extends LinearLayout {
         header.addView(toggleRow(context, UniversalToggle.Box.MOBILE, R.string.firewall_all_mobile));
         header.addView(toggleRow(context, UniversalToggle.Box.LOCKED, R.string.firewall_all_locked));
 
-        empty = new TextView(context);
-        empty.setText(R.string.exempt_apps_loading);
-        empty.setGravity(Gravity.CENTER);
-        dim(empty);
-        empty.setPadding(dp(16), dp(48), dp(16), dp(16));
-        header.addView(empty);
-
         // Tabs: Apps and System, each with its own list and its own switches.
         TabLayout tabs = new TabLayout(context);
         tabs.addTab(tabs.newTab().setText(R.string.firewall_tab_apps));
@@ -171,6 +165,7 @@ public class AppsPanel extends LinearLayout {
             public void onTabSelected(TabLayout.Tab tab) {
                 systemTab = tab.getPosition() == 1;
                 systemCard.setVisibility(systemTab ? VISIBLE : GONE);
+                list.setSelection(0); // the other tab's warning card and switches sit in the header
                 applyFilter();
             }
 
@@ -208,7 +203,14 @@ public class AppsPanel extends LinearLayout {
         searchParams.setMargins(dp(16), dp(4), dp(16), dp(4));
         addView(searchLayout, searchParams);
 
-        ListView list = new ListView(context);
+        empty = new TextView(context);
+        empty.setText(R.string.exempt_apps_loading);
+        empty.setGravity(Gravity.CENTER);
+        dim(empty);
+        empty.setPadding(dp(16), dp(48), dp(16), dp(16));
+        addView(empty);
+
+        list = new ListView(context);
         list.setDivider(null);
         list.addHeaderView(header, null, false);
         list.setAdapter(adapter);
