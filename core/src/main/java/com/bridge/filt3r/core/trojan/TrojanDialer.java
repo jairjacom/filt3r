@@ -10,7 +10,6 @@ import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
 
 import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -39,9 +38,10 @@ public final class TrojanDialer implements Dialer {
 
     /**
      * @param transport  opens the plain TCP connection to the server (outside the VPN)
-     * @param tlsFactory the app passes the platform default; only tests pass another one
+     * @param tlsFactory the app passes the platform default; only tests pass another one (which is why
+     *                   this constructor is not public: nothing outside the package can turn the check off)
      */
-    public TrojanDialer(TrojanNode node, Dialer transport, SSLSocketFactory tlsFactory) throws IOException {
+    TrojanDialer(TrojanNode node, Dialer transport, SSLSocketFactory tlsFactory) throws IOException {
         this.passwordHash = hexSha224(node.password);
         this.serverName = node.serverName;
         this.serverAddress = node.address();
@@ -57,10 +57,7 @@ public final class TrojanDialer implements Dialer {
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
             plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = (SSLSocket) tlsFactory.createSocket(plain, serverName, serverPort, true);
-            SSLParameters parameters = tls.getSSLParameters();
-            parameters.setEndpointIdentificationAlgorithm("HTTPS"); // certificate must match the server name
-            tls.setSSLParameters(parameters);
+            SSLSocket tls = plain.secure(tlsFactory, serverName, serverPort);
             handshake(tls);
             OutputStream out = tls.getOutputStream();
             out.write(request(address, port));

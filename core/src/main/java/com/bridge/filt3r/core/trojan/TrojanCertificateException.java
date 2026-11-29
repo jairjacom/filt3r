@@ -4,7 +4,7 @@ import java.io.IOException;
 
 /**
  * The server's certificate did not pass the check against its server name. This never fixes itself,
- * so a node that throws it is blacklisted at once (ADR 0007).
+ * so the node manager should blacklist the node at once (ADR 0007). Nothing does that yet: ticket 03.
  */
 public final class TrojanCertificateException extends IOException {
 

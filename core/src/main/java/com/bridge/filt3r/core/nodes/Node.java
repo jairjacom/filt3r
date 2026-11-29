@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 
 import com.bridge.filt3r.core.socks.Dialer;
+import com.bridge.filt3r.core.util.IpLiteral;
 
 /**
  * One proxy server, whatever its protocol. Each protocol is one subclass that knows its own link
@@ -29,7 +30,13 @@ public abstract class Node {
      * The server address. Only IP literals are accepted: a host name would be looked up outside the
      * tunnel and reveal the node to the network.
      */
-    public abstract InetAddress address() throws IOException;
+    public final InetAddress address() throws IOException {
+        InetAddress a = IpLiteral.parse(host);
+        if (a == null) {
+            throw new IOException("node host must be an IP address");
+        }
+        return a;
+    }
 
     /** A Dialer that reaches destinations through this node. @param transport opens the plain TCP connection to the server (outside the VPN) */
     public abstract Dialer dialer(Dialer transport) throws IOException;

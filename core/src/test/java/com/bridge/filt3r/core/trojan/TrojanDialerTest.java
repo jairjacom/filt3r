@@ -52,8 +52,8 @@ class TrojanDialerTest {
         String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
         Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "trojan", "-keyalg", "RSA",
                 "-keysize", "2048", "-validity", "3650", "-dname", "CN=trojan.test", "-ext", "SAN=dns:trojan.test",
-                "-storetype", "PKCS12", "-keystore", keystoreFile.toString(), "-storepass", "changeit",
-                "-keypass", "changeit").redirectErrorStream(true).start();
+                "-storetype", "PKCS12", "-keystore", keystoreFile.toString(), "-storepass", new String(STORE_PASSWORD),
+                "-keypass", new String(STORE_PASSWORD)).redirectErrorStream(true).start();
         String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         if (p.waitFor() != 0) {
             throw new IllegalStateException("keytool failed: " + output);
@@ -99,7 +99,7 @@ class TrojanDialerTest {
     /** Starts the server; the future yields the request header bytes the server read. */
     private CompletableFuture<byte[]> startTrojanServer() throws Exception {
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(keystore(), "changeit".toCharArray());
+        kmf.init(keystore(), STORE_PASSWORD);
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(kmf.getKeyManagers(), null, null);
         tlsServer = (SSLServerSocket) context.getServerSocketFactory()

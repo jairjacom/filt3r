@@ -19,7 +19,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -202,11 +201,7 @@ public final class HttpsFetcher {
                     throw new IOException("cancelled");
                 }
                 plain.setSoTimeout(post == null ? READ_TIMEOUT_MS : post.readTimeoutMs);
-                SSLSocket tls = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
-                        .createSocket(plain, host, port, true);
-                SSLParameters p = tls.getSSLParameters();
-                p.setEndpointIdentificationAlgorithm("HTTPS"); // verify the certificate against the host
-                tls.setSSLParameters(p);
+                SSLSocket tls = plain.secure((SSLSocketFactory) SSLSocketFactory.getDefault(), host, port);
                 tls.startHandshake();
                 return request(tls, uri, post, release);
             } catch (IOException e) {

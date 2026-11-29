@@ -1,17 +1,18 @@
 package com.bridge.filt3r.core.trojan;
 
+import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
+import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
+
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.URLDecoder;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException.Reason;
 import com.bridge.filt3r.core.util.IpLiteral;
@@ -57,7 +58,7 @@ public final class TrojanNode extends Node {
         String name = "";
         int hash = s.indexOf('#');
         if (hash >= 0) {
-            name = cleanName(decode(s.substring(hash + 1)));
+            name = cleanName(decodeUrl(s.substring(hash + 1)));
             s = s.substring(0, hash);
         }
         Map<String, String> query = new HashMap<>();
@@ -72,26 +73,11 @@ public final class TrojanNode extends Node {
         if (at <= 0) {
             throw new IllegalArgumentException("missing password@");
         }
-        String password = decode(s.substring(0, at));
+        String password = decodeUrl(s.substring(0, at));
         String hostPort = s.substring(at + 1);
-        String host;
-        String portText;
-        if (hostPort.startsWith("[")) {
-            int end = hostPort.indexOf(']');
-            if (end < 0 || hostPort.length() < end + 3 || hostPort.charAt(end + 1) != ':') {
-                throw new IllegalArgumentException("bad host:port");
-            }
-            host = hostPort.substring(1, end);
-            portText = hostPort.substring(end + 2);
-        } else {
-            int colon = hostPort.lastIndexOf(':');
-            if (colon <= 0) {
-                throw new IllegalArgumentException("bad host:port");
-            }
-            host = hostPort.substring(0, colon);
-            portText = hostPort.substring(colon + 1);
-        }
-        int port = parsePort(portText);
+        NodeText.HostPort endpoint = NodeText.parseHostPort(hostPort);
+        String host = endpoint.host();
+        int port = endpoint.port();
 
         if (usesOtherTransport(query)) {
             throw new TrojanRejectedException(Reason.OTHER_TRANSPORT);
@@ -114,18 +100,8 @@ public final class TrojanNode extends Node {
 
     @Override
     public String toUri() {
-        String hostText = host.contains(":") ? "[" + host + "]" : host;
-        return "trojan://" + encode(password) + "@" + hostText + ":" + port + "?sni=" + encode(serverName) + "#"
-                + encode(name);
-    }
-
-    @Override
-    public InetAddress address() throws IOException {
-        InetAddress a = IpLiteral.parse(host);
-        if (a == null) {
-            throw new IOException("node host must be an IP address");
-        }
-        return a;
+        return "trojan://" + encodeUrl(password) + "@" + NodeText.linkHost(host) + ":" + port + "?sni="
+                + encodeUrl(serverName) + "#" + encodeUrl(name);
     }
 
     @Override
@@ -143,24 +119,11 @@ public final class TrojanNode extends Node {
         return new TrojanNode(password, host, port, serverName, cleanName(newName));
     }
 
-    private static int parsePort(String text) {
-        int port;
-        try {
-            port = Integer.parseInt(text);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("bad port");
-        }
-        if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("bad port");
-        }
-        return port;
-    }
-
     private static void readQuery(String text, Map<String, String> into) {
         for (String pair : text.split("&")) {
             int eq = pair.indexOf('=');
-            String key = (eq < 0 ? pair : pair.substring(0, eq)).toLowerCase(java.util.Locale.ROOT);
-            String value = eq < 0 ? "" : decode(pair.substring(eq + 1));
+            String key = (eq < 0 ? pair : pair.substring(0, eq)).toLowerCase(Locale.ROOT);
+            String value = eq < 0 ? "" : decodeUrl(pair.substring(eq + 1));
             if (!key.isEmpty()) {
                 into.put(key, value);
             }
@@ -169,7 +132,7 @@ public final class TrojanNode extends Node {
 
     private static boolean usesOtherTransport(Map<String, String> q) {
         return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("network"), "tcp")
-                || isSetAndNot(q.get("security"), "tls")
+                || isSetAndNot(q.get("security"), "tls") || isSetAndNot(q.get("headertype"), "none")
                 || !q.getOrDefault("flow", "").isEmpty() || !q.getOrDefault("plugin", "").isEmpty();
     }
 
@@ -200,13 +163,5 @@ public final class TrojanNode extends Node {
             out.appendCodePoint(c);
         }
         return out.toString();
-    }
-
-    private static String decode(String text) {
-        return URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
-    }
-
-    private static String encode(String text) {
-        return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

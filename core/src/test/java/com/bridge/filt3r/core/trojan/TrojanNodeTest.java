@@ -87,6 +87,7 @@ class TrojanNodeTest {
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "type=grpc"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "type=h2"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "network=ws"));
+        assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "headerType=http"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "network=grpc"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "security=reality"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(base + "security=none"));
