@@ -10,15 +10,14 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /** Pins down when NodeManager counts a failure and when it blacklists a node. */
 class NodeFailureCountTest {
 
     private TestSupport.Clock clock;
     private NodeManager manager;
-    private ShadowsocksNode a;
-    private ShadowsocksNode b;
+    private Node a;
+    private Node b;
 
     @BeforeEach
     void setUp() {

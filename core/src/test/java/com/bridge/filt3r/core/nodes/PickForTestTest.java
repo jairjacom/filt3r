@@ -11,14 +11,13 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /** Which nodes the next test round takes: the best ones, then the least recently tested, then the pin. */
 class PickForTestTest {
 
     private TestSupport.Clock clock;
     private NodeManager manager;
-    private ShadowsocksNode a, b, c, d, e, f;
+    private Node a, b, c, d, e, f;
 
     @BeforeEach
     void setUp() {
@@ -42,7 +41,7 @@ class PickForTestTest {
 
     @Test
     void takesTheBestFirstThenNeverTestedThenTheOldest() {
-        List<ShadowsocksNode> pick = manager.pickForTest(1, 3, new Random(1));
+        List<Node> pick = manager.pickForTest(1, 3, new Random(1));
         assertEquals(a, pick.get(0));
         assertEquals(Set.of(e, f), Set.copyOf(pick.subList(1, 3)));
         assertEquals(c, pick.get(3)); // the oldest tested node comes after the never-tested ones
@@ -52,7 +51,7 @@ class PickForTestTest {
     @Test
     void aBlacklistedNodeIsNotPicked() {
         manager.markDead(f);
-        List<ShadowsocksNode> pick = manager.pickForTest(1, 5, new Random(1));
+        List<Node> pick = manager.pickForTest(1, 5, new Random(1));
         assertFalse(pick.contains(f));
         assertTrue(pick.contains(e));
     }
@@ -60,7 +59,7 @@ class PickForTestTest {
     @Test
     void thePinnedNodeIsAddedWhenNotAlreadyPicked() {
         assertTrue(manager.pin(d));
-        List<ShadowsocksNode> pick = manager.pickForTest(1, 1, new Random(1));
+        List<Node> pick = manager.pickForTest(1, 1, new Random(1));
         assertEquals(3, pick.size());
         assertEquals(d, pick.get(2));
     }

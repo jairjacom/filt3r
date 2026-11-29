@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Random;
 
 import com.bridge.filt3r.core.nodes.NodeManager.Entry;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
  * The full scan: every node is tried once, spread over a time window, then the scan ends and the
@@ -69,8 +68,8 @@ final class ScanPlan {
      *
      * @param inOrder the nodes in subscription order
      */
-    List<ShadowsocksNode> next(List<Entry> inOrder, long now, long windowMs, long stepMs, int max, Random rng) {
-        List<ShadowsocksNode> out = new ArrayList<>();
+    List<Node> next(List<Entry> inOrder, long now, long windowMs, long stepMs, int max, Random rng) {
+        List<Node> out = new ArrayList<>();
         if (start == Entry.NEVER) {
             return out;
         }

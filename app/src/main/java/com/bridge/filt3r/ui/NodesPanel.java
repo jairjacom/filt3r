@@ -33,7 +33,7 @@ import com.bridge.filt3r.Effects;
 import com.bridge.filt3r.R;
 import com.bridge.filt3r.core.nodes.NodeInfo;
 import com.bridge.filt3r.core.nodes.NodeLocation;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
@@ -59,13 +59,13 @@ public class NodesPanel extends LinearLayout {
         boolean retest(Runnable done);
 
         /** Re-tests one node; {@code done} runs on a background thread. @return false if not possible now */
-        boolean retestNode(ShadowsocksNode node, Runnable done);
+        boolean retestNode(Node node, Runnable done);
 
         /** Downloads every subscription now and reloads the list; {@code done} gets true if all worked and runs on a background thread. @return false if not possible now */
         boolean updateSubscriptions(java.util.function.Consumer<Boolean> done);
 
         /** Pins the node (testing it first if needed); {@code done} runs on a background thread. */
-        boolean pin(ShadowsocksNode node, Runnable done);
+        boolean pin(Node node, Runnable done);
 
         void unpin();
 
@@ -74,7 +74,7 @@ public class NodesPanel extends LinearLayout {
         void setSortBySpeed(boolean bySpeed);
 
         /** The subscription slot (0-2) the node came from, or -1 if unknown. */
-        int source(ShadowsocksNode node);
+        int source(Node node);
 
         /** How many subscriptions supply nodes; the tag is shown only when this is above 1. */
         int sourceCount();
@@ -92,7 +92,7 @@ public class NodesPanel extends LinearLayout {
         java.util.Set<String> hiddenNodes();
 
         /** Hides the node: it is left out of the list and never used from the next start. */
-        void hideNode(ShadowsocksNode node);
+        void hideNode(Node node);
 
         /** Brings every hidden node back from the next start. */
         void showHiddenNodes();
@@ -105,10 +105,10 @@ public class NodesPanel extends LinearLayout {
         int ADD_FAILED = 2;
 
         /** Saves a pasted node in its own file and puts it in the running list. @return an ADD_ constant */
-        int addManualNode(ShadowsocksNode node);
+        int addManualNode(Node node);
 
         /** Deletes a pasted node. Subscription nodes cannot be removed. */
-        void removeManualNode(ShadowsocksNode node);
+        void removeManualNode(Node node);
     }
 
     private static final long REFRESH_MS = 2000;

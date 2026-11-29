@@ -3,8 +3,6 @@ package com.bridge.filt3r.core.nodes;
 import java.io.IOException;
 import java.net.InetAddress;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksDialer;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
 import com.bridge.filt3r.core.socks.NoNodeException;
@@ -14,8 +12,8 @@ public final class FailoverDialer implements Dialer {
 
     private final NodeManager manager;
     private final Dialer direct;
-    private ShadowsocksNode cachedNode;     // guarded by this
-    private ShadowsocksDialer cachedDialer; // guarded by this
+    private Node cachedNode;     // guarded by this
+    private Dialer cachedDialer;        // guarded by this
 
     public FailoverDialer(NodeManager manager, Dialer direct) {
         this.manager = manager;
@@ -24,7 +22,7 @@ public final class FailoverDialer implements Dialer {
 
     @Override
     public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
-        ShadowsocksNode node = manager.current();
+        Node node = manager.current();
         if (node == null) {
             throw new NoNodeException();
         }
@@ -39,13 +37,13 @@ public final class FailoverDialer implements Dialer {
     /** The current node's key, or "" when there is none, so a node switch starts a new DNSCrypt key. */
     @Override
     public String exitId() {
-        ShadowsocksNode node = manager.current();
+        Node node = manager.current();
         return node == null ? "" : NodeManager.keyOf(node);
     }
 
-    private synchronized ShadowsocksDialer dialerFor(ShadowsocksNode node) throws IOException {
+    private synchronized Dialer dialerFor(Node node) throws IOException {
         if (node != cachedNode) {
-            cachedDialer = new ShadowsocksDialer(node, direct);
+            cachedDialer = node.dialer(direct);
             cachedNode = node;
         }
         return cachedDialer;

@@ -11,7 +11,6 @@ import java.util.Random;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
  * Keeps the node list, ranks nodes by a score (median of recent test times plus penalties for few
@@ -41,12 +40,12 @@ public final class NodeManager {
     /** Called when a pin is dropped by the manager (not by {@link #unpin}); outside the lock. */
     public interface PinListener {
         /** @param dead true if the node failed {@value NodeManager#FAILURES_TO_BLACKLIST} times, false if it left the list */
-        void onPinCleared(ShadowsocksNode node, boolean dead);
+        void onPinCleared(Node node, boolean dead);
     }
 
     /** Called (outside the manager's lock) whenever the current node changes; null means none is usable. */
     public interface Listener {
-        void onCurrentChanged(ShadowsocksNode node);
+        void onCurrentChanged(Node node);
     }
 
     static final class Entry {
@@ -58,7 +57,7 @@ public final class NodeManager {
         static final long FAILURE_PENALTY_MS = 150;         // per false in the outcome ring
         static final long FRESH_MS = 60_000;                // "answered just now", preferred at failover
 
-        final ShadowsocksNode node;
+        final Node node;
         final long[] samples = new long[SAMPLES];
         int count;      // samples stored so far (at most SAMPLES)
         int next;       // ring position
@@ -75,7 +74,7 @@ public final class NodeManager {
         Boolean ipv6;   // null until probed: does the node reach IPv6 destinations?
         long speedBps = -1; // download speed through the node, -1 if never measured
 
-        Entry(ShadowsocksNode node) {
+        Entry(Node node) {
             this.node = node;
         }
 
@@ -163,11 +162,11 @@ public final class NodeManager {
     }
 
     private FailureListener failureListener;
-    private ShadowsocksNode lastUnpinned; // set by blacklist(), read by the caller under the same lock
+    private Node lastUnpinned; // set by blacklist(), read by the caller under the same lock
 
     /** Called when a failure leaves the current node suspect (not yet blacklisted); outside the lock. */
     public interface FailureListener {
-        void onCurrentFailed(ShadowsocksNode node);
+        void onCurrentFailed(Node node);
     }
 
     /** Sets the listener told when the current node fails without being blacklisted yet. */
@@ -181,7 +180,7 @@ public final class NodeManager {
          * @param verifiedDead true when a failover check found it dead, false for three failures in a row
          * @param strikes how many times this node has been blacklisted (the span doubles each time)
          */
-        void onBlacklisted(ShadowsocksNode node, boolean verifiedDead, boolean wasCurrent, boolean wasPinned, int strikes);
+        void onBlacklisted(Node node, boolean verifiedDead, boolean wasCurrent, boolean wasPinned, int strikes);
     }
 
     private BlacklistListener blacklistListener;
@@ -232,7 +231,7 @@ public final class NodeManager {
         notifyChange(changed);
     }
 
-    private static String key(ShadowsocksNode n) {
+    private static String key(Node n) {
         return n.host + ":" + n.port;
     }
 
@@ -240,14 +239,14 @@ public final class NodeManager {
      * Replaces the node list with a fresh subscription result. Test times of nodes that are still
      * listed are kept; failures and blacklisting start over.
      */
-    public void setNodes(List<ShadowsocksNode> nodes) {
+    public void setNodes(List<Node> nodes) {
         boolean changed;
-        ShadowsocksNode unpinned = null;
+        Node unpinned = null;
         synchronized (this) {
             Map<String, Entry> old = new HashMap<>(entries);
             entries.clear();
             order.clear();
-            for (ShadowsocksNode n : nodes) {
+            for (Node n : nodes) {
                 String k = key(n);
                 if (entries.containsKey(k)) {
                     continue;
@@ -296,7 +295,7 @@ public final class NodeManager {
     }
 
     /** The node to use now, or null if none has been tested and found working yet. */
-    public synchronized ShadowsocksNode current() {
+    public synchronized Node current() {
         return current == null ? null : current.node;
     }
 
@@ -327,8 +326,8 @@ public final class NodeManager {
     /** Every node, best first: working ones by score, then untested ones, then blacklisted ones. */
     public synchronized List<NodeInfo> snapshot() {
         long now = clock.getAsLong();
-        Map<ShadowsocksNode, Long> scores = new HashMap<>();
-        Map<ShadowsocksNode, Boolean> tiers = new HashMap<>();
+        Map<Node, Long> scores = new HashMap<>();
+        Map<Node, Boolean> tiers = new HashMap<>();
         List<NodeInfo> out = new ArrayList<>(order.size());
         for (String k : order) {
             Entry e = entries.get(k);
@@ -356,7 +355,7 @@ public final class NodeManager {
     }
 
     /** Records whether the node reaches IPv6 destinations (the result of a probe). */
-    public synchronized void setIpv6(ShadowsocksNode node, boolean reachable) {
+    public synchronized void setIpv6(Node node, boolean reachable) {
         Entry e = entries.get(key(node));
         if (e != null) {
             e.ipv6 = reachable;
@@ -364,7 +363,7 @@ public final class NodeManager {
     }
 
     /** Records a download speed measured through the node, in bytes per second. */
-    public synchronized void setSpeed(ShadowsocksNode node, long bytesPerSecond) {
+    public synchronized void setSpeed(Node node, long bytesPerSecond) {
         Entry e = entries.get(key(node));
         if (e != null) {
             e.speedBps = bytesPerSecond;
@@ -377,7 +376,7 @@ public final class NodeManager {
      *
      * @return false if the node is unknown, blacklisted or has not answered a test in this session
      */
-    public boolean pin(ShadowsocksNode node) {
+    public boolean pin(Node node) {
         boolean changed;
         synchronized (this) {
             Entry e = entries.get(key(node));
@@ -407,7 +406,7 @@ public final class NodeManager {
     }
 
     /** Stable id of a node, for saving a pin. */
-    public static String keyOf(ShadowsocksNode n) {
+    public static String keyOf(Node n) {
         return key(n);
     }
 
@@ -426,7 +425,7 @@ public final class NodeManager {
     }
 
     /** A test round finished for this node: a working time in ms resets its failure count and lifts a blacklisting. */
-    public void recordTest(ShadowsocksNode node, long ms) {
+    public void recordTest(Node node, long ms) {
         boolean changed = false;
         synchronized (this) {
             Entry e = entries.get(key(node));
@@ -451,7 +450,7 @@ public final class NodeManager {
     }
 
     /** Ordinary traffic worked through this node. */
-    public synchronized void recordSuccess(ShadowsocksNode node) {
+    public synchronized void recordSuccess(Node node) {
         Entry e = entries.get(key(node));
         if (e != null) {
             e.failures = 0;
@@ -463,9 +462,9 @@ public final class NodeManager {
      * while the device has no network. A node that fails again right after its blacklisting ended
      * is blacklisted again for twice as long.
      */
-    public void recordFailure(ShadowsocksNode node, String reason) {
+    public void recordFailure(Node node, String reason) {
         boolean changed = false;
-        ShadowsocksNode unpinned = null;
+        Node unpinned = null;
         FailureListener fl = null;
         BlacklistListener bl = null;
         boolean wasCurrent = false;
@@ -508,9 +507,9 @@ public final class NodeManager {
      * The node is known to be dead (a verified failover check): blacklists it at once. Same guards
      * as {@link #recordFailure}.
      */
-    public void markDead(ShadowsocksNode node) {
+    public void markDead(Node node) {
         boolean changed;
-        ShadowsocksNode unpinned;
+        Node unpinned;
         BlacklistListener bl;
         boolean wasCurrent;
         int strikes;
@@ -550,7 +549,7 @@ public final class NodeManager {
     }
 
     /** Up to {@code n} usable tested nodes other than the current one, best score first. */
-    public synchronized List<ShadowsocksNode> standbys(int n) {
+    public synchronized List<Node> standbys(int n) {
         long now = clock.getAsLong();
         List<Entry> list = new ArrayList<>();
         for (String k : order) {
@@ -560,7 +559,7 @@ public final class NodeManager {
             }
         }
         list.sort((a, b) -> compareRank(a, b, now));
-        List<ShadowsocksNode> out = new ArrayList<>();
+        List<Node> out = new ArrayList<>();
         for (int i = 0; i < Math.min(n, list.size()); i++) {
             out.add(list.get(i).node);
         }
@@ -572,7 +571,7 @@ public final class NodeManager {
      * {@code explore} least recently tested others (never-tested first, random among equals), plus
      * the pinned node.
      */
-    public synchronized List<ShadowsocksNode> pickForTest(int top, int explore, Random rng) {
+    public synchronized List<Node> pickForTest(int top, int explore, Random rng) {
         long now = clock.getAsLong();
         List<Entry> usable = new ArrayList<>();
         for (String k : order) {
@@ -590,7 +589,7 @@ public final class NodeManager {
         }
         List<Entry> ranked = new ArrayList<>(usable);
         ranked.sort((a, b) -> compareRank(a, b, now));
-        List<ShadowsocksNode> out = new ArrayList<>();
+        List<Node> out = new ArrayList<>();
         List<Entry> rest = new ArrayList<>();
         for (int i = 0; i < ranked.size(); i++) {
             if (i < top && ranked.get(i).count > 0) {
@@ -721,7 +720,7 @@ public final class NodeManager {
      * {@code stepMs}; once the window has passed, up to {@code max} per batch. Empty when no scan
      * runs or every node was tried.
      */
-    public synchronized List<ShadowsocksNode> nextSweepBatch(long windowMs, long stepMs, int max, Random rng) {
+    public synchronized List<Node> nextSweepBatch(long windowMs, long stepMs, int max, Random rng) {
         List<Entry> inOrder = new ArrayList<>(order.size());
         for (String k : order) {
             inOrder.add(entries.get(k));
@@ -730,7 +729,7 @@ public final class NodeManager {
     }
 
     /** Up to {@code max} usable nodes that answered this session under {@link #FAST_MS}, best score first. */
-    public synchronized List<ShadowsocksNode> fastNodes(int max) {
+    public synchronized List<Node> fastNodes(int max) {
         long now = clock.getAsLong();
         List<Entry> list = new ArrayList<>();
         for (String k : order) {
@@ -740,7 +739,7 @@ public final class NodeManager {
             }
         }
         list.sort((a, b) -> Long.compare(a.score(now), b.score(now)));
-        List<ShadowsocksNode> out = new ArrayList<>();
+        List<Node> out = new ArrayList<>();
         for (int i = 0; i < Math.min(max, list.size()); i++) {
             out.add(list.get(i).node);
         }

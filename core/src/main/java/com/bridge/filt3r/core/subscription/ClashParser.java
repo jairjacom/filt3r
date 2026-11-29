@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
@@ -61,7 +62,7 @@ final class ClashParser {
         }
 
         Set<String> seen = new LinkedHashSet<>();
-        List<ShadowsocksNode> nodes = new ArrayList<>();
+        List<Node> nodes = new ArrayList<>();
         int skipped = 0;
         for (Map<String, String> m : items) {
             ShadowsocksNode n = toNode(m);

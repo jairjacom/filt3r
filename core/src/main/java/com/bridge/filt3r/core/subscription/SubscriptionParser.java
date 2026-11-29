@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.util.Text;
 
@@ -23,10 +25,10 @@ public final class SubscriptionParser {
 
     /** The usable nodes (no duplicates) and how many entries were skipped. */
     public static final class Result {
-        public final List<ShadowsocksNode> nodes;
+        public final List<Node> nodes;
         public final int skipped;
 
-        Result(List<ShadowsocksNode> nodes, int skipped) {
+        Result(List<Node> nodes, int skipped) {
             this.nodes = nodes;
             this.skipped = skipped;
         }
@@ -59,7 +61,7 @@ public final class SubscriptionParser {
             throw new IllegalArgumentException("expected a JSON array or a SIP008 object with servers");
         }
         Set<String> seen = new LinkedHashSet<>();
-        List<ShadowsocksNode> nodes = new ArrayList<>();
+        List<Node> nodes = new ArrayList<>();
         int skipped = 0;
         for (Object o : (List<?>) root) {
             ShadowsocksNode n = o instanceof Map ? fromEntry((Map<?, ?>) o) : null;
@@ -96,7 +98,7 @@ public final class SubscriptionParser {
 
     private static Result fromLines(String text) {
         Set<String> seen = new LinkedHashSet<>();
-        List<ShadowsocksNode> nodes = new ArrayList<>();
+        List<Node> nodes = new ArrayList<>();
         int skipped = 0;
         for (String line : text.split("\\r?\\n")) {
             String l = line.trim();
@@ -104,7 +106,7 @@ public final class SubscriptionParser {
                 continue;
             }
             try {
-                ShadowsocksNode n = ShadowsocksNode.parse(l);
+                Node n = NodeUri.parse(l);
                 if (seen.add(n.host + ":" + n.port)) {
                     nodes.add(n);
                 }

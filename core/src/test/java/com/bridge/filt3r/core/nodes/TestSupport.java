@@ -7,7 +7,6 @@ import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /** Shared fakes for the node tests: a node factory, a probe that answers at once, a manual clock. */
 final class TestSupport {
@@ -15,8 +14,8 @@ final class TestSupport {
     private TestSupport() {
     }
 
-    static ShadowsocksNode node(String host) {
-        return ShadowsocksNode.parse("ss://aes-256-gcm:pw@" + host + ":8388#" + host);
+    static Node node(String host) {
+        return NodeUri.parse("ss://aes-256-gcm:pw@" + host + ":8388#" + host);
     }
 
     /** A manager whose clock only moves when the test says so. */
@@ -35,13 +34,13 @@ final class TestSupport {
         final List<String> calls = new java.util.ArrayList<>();
 
         @Override
-        public synchronized boolean works(ShadowsocksNode node) {
+        public synchronized boolean works(Node node) {
             calls.add("works:" + node.host);
             return !dead.contains(node.host);
         }
 
         @Override
-        public synchronized long test(ShadowsocksNode node) throws IOException {
+        public synchronized long test(Node node) throws IOException {
             calls.add("test:" + node.host);
             if (dead.contains(node.host)) {
                 throw new IOException("dead");

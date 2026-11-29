@@ -11,17 +11,16 @@ import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /** Pins down the full scan (sweep) and the two "switch to a better node" rules. */
 class NodeSweepAndSwitchTest {
 
     private TestSupport.Clock clock;
     private NodeManager manager;
-    private ShadowsocksNode a;
-    private ShadowsocksNode b;
-    private ShadowsocksNode c;
-    private ShadowsocksNode d;
+    private Node a;
+    private Node b;
+    private Node c;
+    private Node d;
 
     @BeforeEach
     void setUp() {
@@ -46,10 +45,10 @@ class NodeSweepAndSwitchTest {
         manager.recordTest(a, 100); // tried before the scan began: still due
         clock.now += 1_000;
         manager.startSweep();
-        List<ShadowsocksNode> batch = manager.nextSweepBatch(0, 1, 10, new Random(1));
+        List<Node> batch = manager.nextSweepBatch(0, 1, 10, new Random(1));
         assertEquals(4, batch.size());
         clock.now += 1;
-        for (ShadowsocksNode n : batch) {
+        for (Node n : batch) {
             manager.recordTest(n, 100);
         }
         assertTrue(manager.nextSweepBatch(0, 1, 10, new Random(1)).isEmpty());

@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
  * Decides whether a node is really dead, in one place.
@@ -34,7 +33,7 @@ public final class NodeHealth {
     private final AtomicBoolean running = new AtomicBoolean();
     private final ExecutorService pool;
     private final LongSupplier clock;
-    private ShadowsocksNode probedNode;   // guarded by this
+    private Node probedNode;   // guarded by this
     private long probedOkAt;              // guarded by this
 
     public NodeHealth(NodeManager manager, NodeProbe probe) {
@@ -54,7 +53,7 @@ public final class NodeHealth {
     }
 
     /** False if the node fails a probe now; true if it passed one within the last {@value #PROBE_OK_MS} ms or passes now. */
-    public boolean looksFine(ShadowsocksNode node) {
+    public boolean looksFine(Node node) {
         synchronized (this) {
             if (node == probedNode && clock.getAsLong() - probedOkAt < PROBE_OK_MS) {
                 return true;
@@ -72,7 +71,7 @@ public final class NodeHealth {
     }
 
     /** The current node failed but is not blacklisted yet. Returns at once; one check runs at a time. */
-    public void onCurrentFailed(ShadowsocksNode suspect) {
+    public void onCurrentFailed(Node suspect) {
         if (!running.compareAndSet(false, true)) {
             return;
         }
@@ -87,14 +86,14 @@ public final class NodeHealth {
         pool.shutdownNow();
     }
 
-    private void run(ShadowsocksNode suspect) {
+    private void run(Node suspect) {
         try {
             if (!manager.isOnline() || manager.current() != suspect) {
                 return;
             }
-            List<ShadowsocksNode> standbys = manager.standbys(STANDBYS);
+            List<Node> standbys = manager.standbys(STANDBYS);
             CountDownLatch done = new CountDownLatch(standbys.size());
-            for (ShadowsocksNode n : standbys) {
+            for (Node n : standbys) {
                 pool.execute(() -> {
                     try {
                         manager.recordTest(n, probe.test(n));

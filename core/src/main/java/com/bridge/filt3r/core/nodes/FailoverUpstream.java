@@ -3,7 +3,6 @@ package com.bridge.filt3r.core.nodes;
 import java.io.IOException;
 
 import com.bridge.filt3r.core.filter.DNSResolver;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
  * The DNS upstream through the current node. A query that works resets the node's failure count.
@@ -26,7 +25,7 @@ public final class FailoverUpstream implements DNSResolver.Upstream {
 
     @Override
     public byte[] query(byte[] request) throws IOException {
-        ShadowsocksNode node = manager.current();
+        Node node = manager.current();
         try {
             byte[] answer = upstream.query(request);
             if (node != null) {
