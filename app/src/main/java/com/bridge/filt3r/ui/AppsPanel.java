@@ -165,8 +165,8 @@ public class AppsPanel extends LinearLayout {
             public void onTabSelected(TabLayout.Tab tab) {
                 systemTab = tab.getPosition() == 1;
                 systemCard.setVisibility(systemTab ? VISIBLE : GONE);
-                list.setSelection(0); // the other tab's warning card and switches sit in the header
                 applyFilter();
+                list.setSelection(0); // after the refresh, which would otherwise keep the old scroll position
             }
 
             @Override
