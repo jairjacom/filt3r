@@ -40,7 +40,7 @@
     <string name="main_backup_done_app_rules_skipped">"\n\n%1$d firewall rules in the file were skipped because the app name or the rule was not valid."</string>
     <string name="main_backup_done_message">"%1$d domain rules added, %2$d skipped. Connection and DNS changes apply after a restart."</string>
     <string name="main_backup_done_secrets">"\n\n%1$d subscriptions and %2$d nodes restored. The nodes of a subscription are downloaded the next time you connect."</string>
-    <string name="main_backup_done_nodes_skipped">"\n\n%1$d Trojan nodes in the file were skipped because they do not pass the Trojan rules."</string>
+    <string name="main_backup_done_nodes_skipped">"\n\n%1$d Trojan or VLESS nodes in the file were skipped because they do not pass the rules for those protocols."</string>
     <string name="main_backup_restart_now">Restart now</string>
     <string name="main_backup_later">Later</string>
     <string name="main_nodes_not_tested">Nodes not tested yet</string>
@@ -260,7 +260,7 @@
     <string name="nodes_state_no_answer_yet">No answer yet</string>
     <string name="nodes_state_not_tested">Not tested</string>
     <string name="nodes_filter_mine">Mine</string>
-    <string name="nodes_none_added">You have not added a node yet. Copy an ss:// or trojan:// link and tap + to add one.</string>
+    <string name="nodes_none_added">You have not added a node yet. Copy an ss://, trojan:// or vless:// link and tap + to add one.</string>
     <string name="nodes_close_details">Close details</string>
     <string name="nodes_detail_address">Address</string>
     <string name="nodes_detail_status">Status</string>
@@ -274,6 +274,7 @@
     <string name="nodes_detail_protocol">Protocol</string>
     <string name="nodes_protocol_ss">SS</string>
     <string name="nodes_protocol_trojan">Trojan</string>
+    <string name="nodes_protocol_vless">VLESS</string>
     <string name="nodes_said_protocol_ss">Shadowsocks</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>
@@ -285,13 +286,13 @@
     <string name="nodes_updating">Updating subscriptions...</string>
     <string name="nodes_update_failed">A subscription could not be updated. Settings &gt; Connection shows why.</string>
     <string name="nodes_update_not_possible">Not possible now (tunnel off, no subscription, or already updating).</string>
-    <string name="link_import_none">Nothing to add: the shared text has no ss:// or trojan:// node link or https:// subscription address.</string>
+    <string name="link_import_none">Nothing to add: the shared text has no ss://, trojan:// or vless:// node link or https:// subscription address.</string>
     <string name="link_import_sub_title">Add this subscription?</string>
     <string name="link_import_sub_message">Nodes will come from %1$s, saved as subscription %2$d. The full address is not shown. filt3r loads it through the VPN, so the site sees your node, not you.</string>
     <string name="link_import_sub_added">Subscription %1$d saved. Its nodes load the next time you connect or restart.</string>
     <string name="link_import_sub_duplicate">That subscription is already saved.</string>
     <string name="link_import_sub_full">All subscription slots are in use. Clear one in Settings, then share the link again.</string>
-    <string name="nodes_add_clipboard_empty">The clipboard holds no ss:// or trojan:// link. Copy a node link, then tap + again.</string>
+    <string name="nodes_add_clipboard_empty">The clipboard holds no ss://, trojan:// or vless:// link. Copy a node link, then tap + again.</string>
     <string name="nodes_add_bad">That is not a usable node link: %1$s</string>
     <string name="nodes_add_hostname">This node uses a host name. Only IP addresses work for added nodes, because a name lookup would happen outside the VPN.</string>
     <string name="nodes_add_title">Add this node?</string>
@@ -301,6 +302,14 @@
     <string name="nodes_add_trojan_no_server_name">This Trojan link has no server name, so the certificate cannot be checked. It is not added.</string>
     <string name="nodes_add_trojan_host_name">This Trojan link uses a host name. Only IP addresses work, because a name lookup would happen outside the VPN.</string>
     <string name="nodes_add_trojan_transport">This Trojan link uses WebSocket, gRPC or another transport. Only plain Trojan over TLS works.</string>
+    <string name="nodes_add_message_vless">VLESS server %1$s, port %2$d. Its certificate is checked against %3$s. The user ID is not shown.</string>
+    <string name="nodes_add_vless_no_tls">This VLESS link has no TLS, so anyone on the path could read the traffic. It is not added.</string>
+    <string name="nodes_add_vless_transport">This VLESS link uses Reality, WebSocket, gRPC or another transport. Only VLESS over TLS on TCP works for now.</string>
+    <string name="nodes_add_vless_flow">This VLESS link uses a flow (XTLS Vision), which is not supported. It is not added.</string>
+    <string name="nodes_add_vless_encryption">This VLESS link asks for an encryption other than none, which is not supported. It is not added.</string>
+    <string name="nodes_add_vless_insecure">This VLESS link asks to skip the certificate check, so anyone on the path could read the traffic. It is not added.</string>
+    <string name="nodes_add_vless_no_server_name">This VLESS link has no server name, so the certificate cannot be checked. It is not added.</string>
+    <string name="nodes_add_vless_host_name">This VLESS link uses a host name. Only IP addresses work, because a name lookup would happen outside the VPN.</string>
     <string name="import_skip_unsupported">Not supported yet: %1$s</string>
     <string name="import_skip_trojan">Trojan nodes skipped: %1$s</string>
     <string name="import_skip_insecure">%1$d with the certificate check turned off</string>

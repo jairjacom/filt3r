@@ -3,6 +3,8 @@ package com.bridge.filt3r.core.nodes;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Map;
 
 /** The link text rules every node protocol shares: {@code host:port}, percent-encoding. */
 public final class NodeText {
@@ -62,5 +64,46 @@ public final class NodeText {
     /** The reverse of {@link #decodeUrl}: a space becomes {@code %20}. */
     public static String encodeUrl(String text) {
         return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static final int MAX_NAME = 100;
+
+    /** Reads {@code a=b&c=d} into the map: keys in lower case, values percent-decoded, later keys win. */
+    public static void readQuery(String text, Map<String, String> into) {
+        for (String pair : text.split("&")) {
+            int eq = pair.indexOf('=');
+            String key = (eq < 0 ? pair : pair.substring(0, eq)).toLowerCase(Locale.ROOT);
+            String value = eq < 0 ? "" : decodeUrl(pair.substring(eq + 1));
+            if (!key.isEmpty()) {
+                into.put(key, value);
+            }
+        }
+    }
+
+    /** True when the option is present, non-empty and not {@code allowed} (ignoring case). */
+    public static boolean isSetAndNot(String value, String allowed) {
+        return value != null && !value.isEmpty() && !value.equalsIgnoreCase(allowed);
+    }
+
+    /** True for "1" or "true". */
+    public static boolean isTrue(String value) {
+        return "1".equals(value) || "true".equalsIgnoreCase(value);
+    }
+
+    /** Display text comes from outside: drop control and bidi/format characters and cap the length. */
+    public static String cleanName(String text) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length();) {
+            int c = text.codePointAt(i);
+            i += Character.charCount(c);
+            if (Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) {
+                continue;
+            }
+            if (out.length() + Character.charCount(c) > MAX_NAME) {
+                break; // never cut a character in half
+            }
+            out.appendCodePoint(c);
+        }
+        return out.toString();
     }
 }

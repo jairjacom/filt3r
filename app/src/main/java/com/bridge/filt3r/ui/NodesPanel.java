@@ -840,6 +840,8 @@ public class NodesPanel extends LinearLayout {
                 return context.getString(R.string.nodes_protocol_ss);
             case TROJAN:
                 return context.getString(R.string.nodes_protocol_trojan);
+            case VLESS:
+                return context.getString(R.string.nodes_protocol_vless);
             default:
                 throw new IllegalStateException("no label for " + node.protocol());
         }

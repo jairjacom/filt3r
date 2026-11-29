@@ -11,10 +11,11 @@ import java.util.Set;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
+import com.bridge.filt3r.core.vless.VlessNode;
 
 /**
- * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss} and
- * {@code type: trojan} entries. Not a YAML parser: it handles the two shapes Clash
+ * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss}, {@code type: trojan}
+ * and {@code type: vless} entries. Not a YAML parser: it handles the two shapes Clash
  * files use for a proxy, a block ("- name: x" followed by indented keys) and a flow map
  * ("- {name: x, server: y}"). Everything else (other proxy types, entries with a plugin, the
  * rest of the file) is skipped; skipped proxies are counted.
@@ -91,6 +92,10 @@ final class ClashParser {
                 return TrojanNode.of(m.get("password"), m.get("server"), Integer.parseInt(m.get("port")),
                         trojanOptions(m), m.get("name"));
             }
+            if ("vless".equals(type)) {
+                return VlessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
+                        vlessOptions(m), m.get("name"));
+            }
         } catch (IllegalArgumentException e) {
             skips.record(e);
             return null;
@@ -123,6 +128,30 @@ final class ClashParser {
         for (String key : TROJAN_OTHER_TRANSPORT) {
             if (m.containsKey(key)) {
                 q.put("plugin", key); // Reality, Shadowsocks or TLS-in-TLS wrapping: not plain TLS over TCP
+            }
+        }
+        return q;
+    }
+
+    /** A Clash vless proxy's fields under the option names of a vless:// link, which VlessNode checks. */
+    private static Map<String, String> vlessOptions(Map<String, String> m) {
+        Map<String, String> q = new HashMap<>();
+        for (String key : new String[] {"network", "skip-cert-verify", "flow", "encryption", "plugin", "sni"}) {
+            if (m.containsKey(key)) {
+                q.put(key, m.get(key));
+            }
+        }
+        if (!q.containsKey("sni") && m.containsKey("servername")) {
+            q.put("sni", m.get("servername"));
+        }
+        if (m.containsKey("reality-opts")) {
+            q.put("security", "reality");
+        } else if ("true".equalsIgnoreCase(m.get("tls"))) {
+            q.put("security", "tls");
+        }
+        for (String key : TROJAN_OTHER_TRANSPORT) {
+            if (m.containsKey(key) && !key.equals("reality-opts")) {
+                q.put("plugin", key);
             }
         }
         return q;

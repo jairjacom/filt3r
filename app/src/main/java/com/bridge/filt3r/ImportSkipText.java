@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException.Reason;
+import com.bridge.filt3r.core.vless.VlessRejectedException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +53,19 @@ public final class ImportSkipText {
         };
     }
 
+    /** The sentence shown when the user tries to add one VLESS link that fails the rules. */
+    public static int refusal(VlessRejectedException.Reason reason) {
+        return switch (reason) {
+            case NO_TLS -> R.string.nodes_add_vless_no_tls;
+            case OTHER_TRANSPORT -> R.string.nodes_add_vless_transport;
+            case FLOW -> R.string.nodes_add_vless_flow;
+            case ENCRYPTION -> R.string.nodes_add_vless_encryption;
+            case INSECURE_CERTIFICATE -> R.string.nodes_add_vless_insecure;
+            case NO_SERVER_NAME -> R.string.nodes_add_vless_no_server_name;
+            case HOST_NAME -> R.string.nodes_add_vless_host_name;
+        };
+    }
+
     /** The count phrase for a subscription import, with the count as its argument. */
     private static int countText(Reason reason) {
         return switch (reason) {
@@ -62,7 +76,7 @@ public final class ImportSkipText {
         };
     }
 
-    /** "vless" becomes "VLESS"; protocol names are not translated. */
+    /** "hysteria2" becomes "HYSTERIA2"; protocol names are not translated. */
     private static String protocolName(String scheme) {
         return scheme.equals("vmess") ? "VMess" : scheme.toUpperCase(Locale.ROOT);
     }

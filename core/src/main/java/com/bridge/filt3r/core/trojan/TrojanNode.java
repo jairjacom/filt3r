@@ -1,11 +1,14 @@
 package com.bridge.filt3r.core.trojan;
 
+import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
+import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
+import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
+import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
 
 import java.io.IOException;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -26,7 +29,6 @@ import com.bridge.filt3r.core.util.Text;
 public final class TrojanNode extends Node {
 
     private static final int MAX_LINK = 2048;
-    private static final int MAX_NAME = 100;
     private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
 
     public final String password;
@@ -139,49 +141,13 @@ public final class TrojanNode extends Node {
         return new TrojanNode(password, host, port, serverName, cleanName(newName));
     }
 
-    private static void readQuery(String text, Map<String, String> into) {
-        for (String pair : text.split("&")) {
-            int eq = pair.indexOf('=');
-            String key = (eq < 0 ? pair : pair.substring(0, eq)).toLowerCase(Locale.ROOT);
-            String value = eq < 0 ? "" : decodeUrl(pair.substring(eq + 1));
-            if (!key.isEmpty()) {
-                into.put(key, value);
-            }
-        }
-    }
-
     private static boolean usesOtherTransport(Map<String, String> q) {
         return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("network"), "tcp")
                 || isSetAndNot(q.get("security"), "tls") || isSetAndNot(q.get("headertype"), "none")
                 || !q.getOrDefault("flow", "").isEmpty() || !q.getOrDefault("plugin", "").isEmpty();
     }
 
-    private static boolean isSetAndNot(String value, String allowed) {
-        return value != null && !value.isEmpty() && !value.equalsIgnoreCase(allowed);
-    }
-
     private static boolean skipsCertificateCheck(Map<String, String> q) {
         return isTrue(q.get("allowinsecure")) || isTrue(q.get("insecure")) || isTrue(q.get("skip-cert-verify"));
-    }
-
-    private static boolean isTrue(String value) {
-        return "1".equals(value) || "true".equalsIgnoreCase(value);
-    }
-
-    /** Display text comes from outside: drop control and bidi/format characters and cap the length. */
-    private static String cleanName(String text) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < text.length();) {
-            int c = text.codePointAt(i);
-            i += Character.charCount(c);
-            if (Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) {
-                continue;
-            }
-            if (out.length() + Character.charCount(c) > MAX_NAME) {
-                break; // never cut a character in half
-            }
-            out.appendCodePoint(c);
-        }
-        return out.toString();
     }
 }
