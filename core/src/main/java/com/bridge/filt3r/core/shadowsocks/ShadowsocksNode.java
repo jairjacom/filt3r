@@ -1,14 +1,14 @@
 package com.bridge.filt3r.core.shadowsocks;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
+
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
-import com.bridge.filt3r.core.util.IpLiteral;
 import com.bridge.filt3r.core.util.Text;
 
 /** One Shadowsocks server, parsed from an {@code ss://} URL. Never log or print this object's fields. */
@@ -75,33 +75,8 @@ public final class ShadowsocksNode extends Node {
         AeadSuite suite = AeadSuite.fromMethod(userinfo.substring(0, colon));
         String password = userinfo.substring(colon + 1);
 
-        String host;
-        String portText;
-        if (hostPort.startsWith("[")) {
-            int end = hostPort.indexOf(']');
-            if (end < 0 || hostPort.length() < end + 3 || hostPort.charAt(end + 1) != ':') {
-                throw new IllegalArgumentException("bad host:port");
-            }
-            host = hostPort.substring(1, end);
-            portText = hostPort.substring(end + 2);
-        } else {
-            int c = hostPort.lastIndexOf(':');
-            if (c <= 0) {
-                throw new IllegalArgumentException("bad host:port");
-            }
-            host = hostPort.substring(0, c);
-            portText = hostPort.substring(c + 1);
-        }
-        int port;
-        try {
-            port = Integer.parseInt(portText);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("bad port");
-        }
-        if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("bad port");
-        }
-        return new ShadowsocksNode(suite, password, host, port, name);
+        NodeText.HostPort endpoint = NodeText.parseHostPort(hostPort);
+        return new ShadowsocksNode(suite, password, endpoint.host(), endpoint.port(), name);
     }
 
     /** @throws IllegalArgumentException on an unsupported method, empty password, empty host or bad port */
@@ -120,22 +95,7 @@ public final class ShadowsocksNode extends Node {
     public String toUri() {
         String userinfo = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 (suite.methodName + ":" + password).getBytes(StandardCharsets.UTF_8));
-        String hostText = host.contains(":") ? "[" + host + "]" : host;
-        return "ss://" + userinfo + "@" + hostText + ":" + port + "#"
-                + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
-    }
-
-    /**
-     * The server address. Only IP literals are accepted: a host name would be looked up outside the
-     * tunnel and reveal the node to the network. Name handling arrives with the bootstrap step.
-     */
-    @Override
-    public InetAddress address() throws IOException {
-        InetAddress a = IpLiteral.parse(host);
-        if (a == null) {
-            throw new IOException("node host must be an IP address");
-        }
-        return a;
+        return "ss://" + userinfo + "@" + NodeText.linkHost(host) + ":" + port + "#" + NodeText.encodeUrl(name);
     }
 
     @Override
@@ -160,9 +120,5 @@ public final class ShadowsocksNode extends Node {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("bad base64");
         }
-    }
-
-    private static String decodeUrl(String text) {
-        return URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 }

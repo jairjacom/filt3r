@@ -6,10 +6,14 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
 import com.bridge.filt3r.core.socks.Link;
 
 /** Presents a {@link Link} as a connected Socket, so TLS can run over a connection carried through a node. */
-final class LinkSocket extends Socket {
+public final class LinkSocket extends Socket {
 
     private final Link link;
     private final InetAddress address;
@@ -17,10 +21,22 @@ final class LinkSocket extends Socket {
     private boolean closed;
     private int timeoutMs;
 
-    LinkSocket(Link link, InetAddress address, int port) {
+    public LinkSocket(Link link, InetAddress address, int port) {
         this.link = link;
         this.address = address;
         this.port = port;
+    }
+
+    /**
+     * Starts TLS over this connection. The certificate must match {@code serverName}. The caller
+     * runs the handshake and closes this socket on failure.
+     */
+    public SSLSocket secure(SSLSocketFactory factory, String serverName, int serverPort) throws IOException {
+        SSLSocket tls = (SSLSocket) factory.createSocket(this, serverName, serverPort, true);
+        SSLParameters parameters = tls.getSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        tls.setSSLParameters(parameters);
+        return tls;
     }
 
     @Override
