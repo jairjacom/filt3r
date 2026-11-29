@@ -121,12 +121,17 @@ public class AppsPanel extends LinearLayout {
         bar.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         addView(bar);
 
+        // Everything above the list that is not title, tabs or search scrolls with the list (its header), so the
+        // keyboard cannot squeeze the list to nothing.
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(VERTICAL);
+
         TextView note = new TextView(context);
         note.setText(R.string.apps_note);
         note.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
         dim(note);
         note.setPadding(dp(20), 0, dp(20), dp(8));
-        addView(note);
+        header.addView(note);
 
         TextView connectionLog = new TextView(context);
         connectionLog.setText(R.string.firewall_connection_log);
@@ -135,7 +140,7 @@ public class AppsPanel extends LinearLayout {
         connectionLog.setPadding(dp(20), dp(12), dp(20), dp(12));
         connectionLog.setBackground(Ripple.borderless(context));
         connectionLog.setOnClickListener(v -> backend.showConnectionLog());
-        addView(connectionLog);
+        header.addView(connectionLog);
 
         // The System tab's warning: shown only there.
         systemCard = new TextView(context);
@@ -145,6 +150,18 @@ public class AppsPanel extends LinearLayout {
         systemCard.setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorErrorContainer));
         systemCard.setPadding(dp(20), dp(12), dp(20), dp(12));
         systemCard.setVisibility(GONE);
+        header.addView(systemCard);
+        header.addView(toggleRow(context, UniversalToggle.Box.WIFI, R.string.firewall_all_wifi));
+        header.addView(toggleRow(context, UniversalToggle.Box.MOBILE, R.string.firewall_all_mobile));
+        header.addView(toggleRow(context, UniversalToggle.Box.LOCKED, R.string.firewall_all_locked));
+
+        empty = new TextView(context);
+        empty.setText(R.string.exempt_apps_loading);
+        empty.setGravity(Gravity.CENTER);
+        dim(empty);
+        empty.setPadding(dp(16), dp(48), dp(16), dp(16));
+        header.addView(empty);
+
         // Tabs: Apps and System, each with its own list and its own switches.
         TabLayout tabs = new TabLayout(context);
         tabs.addTab(tabs.newTab().setText(R.string.firewall_tab_apps));
@@ -166,10 +183,6 @@ public class AppsPanel extends LinearLayout {
             }
         });
         addView(tabs);
-        addView(systemCard);
-        addView(toggleRow(context, UniversalToggle.Box.WIFI, R.string.firewall_all_wifi));
-        addView(toggleRow(context, UniversalToggle.Box.MOBILE, R.string.firewall_all_mobile));
-        addView(toggleRow(context, UniversalToggle.Box.LOCKED, R.string.firewall_all_locked));
 
         // Search field.
         TextInputLayout searchLayout = new TextInputLayout(context);
@@ -195,15 +208,9 @@ public class AppsPanel extends LinearLayout {
         searchParams.setMargins(dp(16), dp(4), dp(16), dp(4));
         addView(searchLayout, searchParams);
 
-        empty = new TextView(context);
-        empty.setText(R.string.exempt_apps_loading);
-        empty.setGravity(Gravity.CENTER);
-        dim(empty);
-        empty.setPadding(dp(16), dp(48), dp(16), dp(16));
-        addView(empty);
-
         ListView list = new ListView(context);
         list.setDivider(null);
+        list.addHeaderView(header, null, false);
         list.setAdapter(adapter);
         list.setClipToPadding(false);
         list.setPadding(0, 0, 0, dp(96)); // the floating toolbar sits at the bottom
