@@ -419,6 +419,9 @@ public class Filt3rVpnService extends VpnService {
                 }
                 nodeTester = tester; // before the rounds: the first current node triggers an IPv6 probe
             }
+            // The start round blacklists nodes before the logging listener below is set; save from the first test on.
+            manager.setBlacklistListener((node, verifiedDead, wasCurrent, wasPinned, strikes) ->
+                    saveCertBlacklist(getFilesDir(), manager));
             for (int round = 0; round < START_ROUNDS && manager.current() == null; round++) {
                 NodeTester.Round r = tester.startRound(manager,
                         manager.pickForTest(round == 0 ? START_ROUND_TOP : 0, START_ROUND_NODES, RANDOM), TEST_THREADS);
