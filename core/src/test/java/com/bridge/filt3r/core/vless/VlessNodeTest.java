@@ -3,6 +3,7 @@ package com.bridge.filt3r.core.vless;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +75,7 @@ class VlessNodeTest {
 
     @Test
     void otherTransportsAndRealityAreRefused() {
-        assertEquals(Reason.OTHER_TRANSPORT, refusedFor(BASE + "&type=ws"));
+        assertEquals(Reason.OTHER_TRANSPORT, refusedFor(BASE + "&type=h2"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(BASE + "&type=grpc"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(BASE + "&type=kcp"));
         assertEquals(Reason.OTHER_TRANSPORT, refusedFor(BASE + "&headerType=http"));
@@ -111,7 +112,7 @@ class VlessNodeTest {
 
     @Test
     void reasonsAreReportedInTheDocumentedOrder() {
-        assertEquals(Reason.OTHER_TRANSPORT, refusedFor("vless://" + ID + "@node.example.org:443?type=ws&flow=x&allowInsecure=1"));
+        assertEquals(Reason.OTHER_TRANSPORT, refusedFor("vless://" + ID + "@node.example.org:443?type=grpc&flow=x&allowInsecure=1"));
         assertEquals(Reason.NO_TLS, refusedFor("vless://" + ID + "@node.example.org:443?flow=xtls-rprx-vision"));
         assertEquals(Reason.FLOW, refusedFor(BASE + "&flow=x&encryption=aes&allowInsecure=1"));
         assertEquals(Reason.INSECURE_CERTIFICATE, refusedFor("vless://" + ID + "@node.example.org:443?security=tls&allowInsecure=1"));
@@ -142,5 +143,54 @@ class VlessNodeTest {
         assertFalse(n.name.contains("\n"));
         assertFalse(n.name.contains("\u202E"));
         assertEquals(100, n.name.length());
+    }
+
+    @Test
+    void aWebSocketLinkKeepsItsPathAndHostHeader() {
+        VlessNode n = VlessNode.parse(BASE + "&type=ws&host=cdn.example.org&path=%2Fchat%3Fa%3Db");
+
+        assertTrue(n.webSocket);
+        assertEquals("cdn.example.org", n.wsHost);
+        assertEquals("/chat?a=b", n.wsPath);
+    }
+
+    @Test
+    void aWebSocketLinkWithoutPathOrHostUsesRootAndTheServerNameLater() {
+        VlessNode n = VlessNode.parse(BASE + "&type=ws");
+
+        assertEquals("/", n.wsPath);
+        assertEquals("", n.wsHost);
+        assertEquals("/p", VlessNode.parse(BASE + "&type=ws&path=p").wsPath);
+    }
+
+    @Test
+    void aWebSocketNodeComesBackFromToUriUnchanged() {
+        VlessNode n = VlessNode.parse(BASE + "&type=ws&host=cdn.example.org&path=%2Fchat%3Fa%3Db#n");
+
+        VlessNode back = (VlessNode) NodeUri.parse(n.toUri());
+
+        assertEquals(n.toUri(), back.toUri());
+        assertTrue(back.webSocket);
+        assertEquals("/chat?a=b", back.wsPath);
+        assertEquals("cdn.example.org", back.wsHost);
+        assertFalse(VlessNode.parse(BASE).webSocket);
+    }
+
+    @Test
+    void earlyDataIsRefusedWhereverItIsAsked() {
+        assertEquals(Reason.EARLY_DATA, refusedFor(BASE + "&type=ws&path=%2Fws%3Fed%3D2048"));
+        assertEquals(Reason.EARLY_DATA, refusedFor(BASE + "&type=ws&ed=2048"));
+        assertEquals(Reason.EARLY_DATA, refusedFor(BASE + "&type=ws&max-early-data=2048"));
+        assertEquals("/ws?ed=0", VlessNode.parse(BASE + "&type=ws&path=%2Fws%3Fed%3D0").wsPath);
+    }
+
+    @Test
+    void aPathOrHostThatCouldInjectHeadersIsMalformedNotAccepted() {
+        for (String bad : new String[] {"&path=%2Fa%20b", "&path=%2Fa%0D%0AX%3A1", "&path=%2F%C3%A9", "&host=a.example.org%0D%0AX%3A1",
+                "&host=a%20b"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> VlessNode.parse(BASE + "&type=ws" + bad), bad);
+            assertFalse(e instanceof VlessRejectedException, bad);
+        }
     }
 }

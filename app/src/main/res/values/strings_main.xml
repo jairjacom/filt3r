@@ -304,9 +304,10 @@
     <string name="nodes_add_trojan_transport">This Trojan link uses WebSocket, gRPC or another transport. Only plain Trojan over TLS works.</string>
     <string name="nodes_add_message_vless">VLESS server %1$s, port %2$d. Its certificate is checked against %3$s. The user ID is not shown.</string>
     <string name="nodes_add_vless_no_tls">This VLESS link has no TLS, so anyone on the path could read the traffic. It is not added.</string>
-    <string name="nodes_add_vless_transport">This VLESS link uses Reality, WebSocket, gRPC or another transport. Only VLESS over TLS on TCP works for now.</string>
+    <string name="nodes_add_vless_transport">This VLESS link uses Reality, gRPC or another transport. Only VLESS over TLS on TCP or WebSocket works.</string>
     <string name="nodes_add_vless_flow">This VLESS link uses a flow (XTLS Vision), which is not supported. It is not added.</string>
     <string name="nodes_add_vless_encryption">This VLESS link asks for an encryption other than none, which is not supported. It is not added.</string>
+    <string name="nodes_add_vless_early_data">This VLESS link uses WebSocket early data, which is not supported. It is not added.</string>
     <string name="nodes_add_vless_insecure">This VLESS link asks to skip the certificate check, so anyone on the path could read the traffic. It is not added.</string>
     <string name="nodes_add_vless_no_server_name">This VLESS link has no server name, so the certificate cannot be checked. It is not added.</string>
     <string name="nodes_add_vless_host_name">This VLESS link uses a host name. Only IP addresses work, because a name lookup would happen outside the VPN.</string>

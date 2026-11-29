@@ -60,6 +60,7 @@ public final class ImportSkipText {
             case OTHER_TRANSPORT -> R.string.nodes_add_vless_transport;
             case FLOW -> R.string.nodes_add_vless_flow;
             case ENCRYPTION -> R.string.nodes_add_vless_encryption;
+            case EARLY_DATA -> R.string.nodes_add_vless_early_data;
             case INSECURE_CERTIFICATE -> R.string.nodes_add_vless_insecure;
             case NO_SERVER_NAME -> R.string.nodes_add_vless_no_server_name;
             case HOST_NAME -> R.string.nodes_add_vless_host_name;

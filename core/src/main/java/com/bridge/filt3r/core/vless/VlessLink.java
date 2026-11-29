@@ -10,18 +10,23 @@ import javax.net.ssl.SSLSocket;
 import com.bridge.filt3r.core.socks.Link;
 
 /**
- * The stream after the VLESS request. The server answers with a version byte and an addons length
- * (then the addons) only when it has data for us, so the answer header is read and dropped on the first
- * read, never while connecting.
+ * The stream after the VLESS request. The server answers with a version byte and an addons length (then
+ * the addons) only when it has data for us, so the answer header is read and dropped on the first
+ * read, never while connecting. Over WebSocket the same bytes travel inside binary frames.
  */
 final class VlessLink implements Link {
 
     private final SSLSocket tls;
+    private final WebSocketConnection ws; // null on plain TCP
     private final InputStream in;
+    private final OutputStream out;
 
-    VlessLink(SSLSocket tls) throws IOException {
+    /** @param ws the upgraded WebSocket on top of {@code tls}, or null to use the TLS stream directly */
+    VlessLink(SSLSocket tls, WebSocketConnection ws) throws IOException {
         this.tls = tls;
-        this.in = new ResponseHeaderSkipper(tls.getInputStream());
+        this.ws = ws;
+        this.in = new ResponseHeaderSkipper(ws == null ? tls.getInputStream() : ws.in());
+        this.out = ws == null ? tls.getOutputStream() : ws.out();
     }
 
     @Override
@@ -30,8 +35,8 @@ final class VlessLink implements Link {
     }
 
     @Override
-    public OutputStream out() throws IOException {
-        return tls.getOutputStream();
+    public OutputStream out() {
+        return out;
     }
 
     @Override
@@ -41,6 +46,11 @@ final class VlessLink implements Link {
 
     @Override
     public void shutdownOutput() throws IOException {
+        if (ws != null) {
+            // WebSocket has no half-close: a Close frame would end both directions and cut the reply short
+            tls.getOutputStream().flush();
+            return;
+        }
         try {
             tls.shutdownOutput();
         } catch (UnsupportedOperationException e) {
@@ -48,6 +58,10 @@ final class VlessLink implements Link {
         }
     }
 
+    /**
+     * No Close frame here: a writer blocked on a full send buffer holds the WebSocket write lock, and closing
+     * must still reach {@code tls.close()} to wake it.
+     */
     @Override
     public void close() throws IOException {
         tls.close();

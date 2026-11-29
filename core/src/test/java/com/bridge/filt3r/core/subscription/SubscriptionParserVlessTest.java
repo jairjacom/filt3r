@@ -66,8 +66,26 @@ class SubscriptionParserVlessTest {
                 + "  - {name: plain, type: vless, server: 203.0.113.8, port: 443, uuid: " + ID + ", servername: example.org}\n"
                 + "  - {name: vision, type: vless, server: 203.0.113.9, port: 443, uuid: " + ID
                 + ", tls: true, servername: example.org, flow: xtls-rprx-vision}\n"
-                + "  - {name: ws, type: vless, server: 203.0.113.10, port: 443, uuid: " + ID
-                + ", tls: true, servername: example.org, network: ws}\n"
+                + "  - {name: grpc, type: vless, server: 203.0.113.10, port: 443, uuid: " + ID
+                + ", tls: true, servername: example.org, network: grpc}\n"
+                + "  - {name: wsflow, type: vless, server: 203.0.113.12, port: 443, uuid: " + ID
+                + ", tls: true, servername: example.org, network: ws, ws-opts: {path: /flow, headers: {Host: cdn.example.org}}}\n"
+                + "  - name: wsblock\n"
+                + "    type: vless\n"
+                + "    server: 203.0.113.13\n"
+                + "    port: 443\n"
+                + "    uuid: " + ID + "\n"
+                + "    tls: true\n"
+                + "    servername: example.org\n"
+                + "    network: ws\n"
+                + "    ws-opts:\n"
+                + "      path: /block?x=1\n"
+                + "      headers:\n"
+                + "        Host: block.example.org\n"
+                + "  - {name: early, type: vless, server: 203.0.113.14, port: 443, uuid: " + ID
+                + ", tls: true, servername: example.org, network: ws, ws-opts: {path: /e, max-early-data: 2048}}\n"
+                + "  - {name: quoted, type: vless, server: 203.0.113.15, port: 443, uuid: " + ID
+                + ", tls: true, servername: example.org, network: ws, ws-opts: {path: \"/a,b\", headers: {Host: 'q.example.org'}}}\n"
                 + "  - name: reality\n"
                 + "    type: vless\n"
                 + "    server: 203.0.113.11\n"
@@ -81,14 +99,29 @@ class SubscriptionParserVlessTest {
 
         SubscriptionParser.Result r = SubscriptionParser.parse(yaml);
 
-        assertEquals(2, r.nodes.size());
+        assertEquals(5, r.nodes.size());
         Node vless = r.nodes.get(0);
         assertTrue(vless instanceof VlessNode);
         assertEquals("203.0.113.7", vless.host);
         assertEquals("example.org", ((VlessNode) vless).serverName);
+        assertEquals(false, ((VlessNode) vless).webSocket);
+        VlessNode flowMap = (VlessNode) r.nodes.get(1);
+        assertEquals("203.0.113.12", flowMap.host);
+        assertEquals(true, flowMap.webSocket);
+        assertEquals("/flow", flowMap.wsPath);
+        assertEquals("cdn.example.org", flowMap.wsHost);
+        VlessNode block = (VlessNode) r.nodes.get(2);
+        assertEquals("203.0.113.13", block.host);
+        assertEquals("/block?x=1", block.wsPath);
+        assertEquals("block.example.org", block.wsHost);
+        VlessNode quoted = (VlessNode) r.nodes.get(3);
+        assertEquals("203.0.113.15", quoted.host);
+        assertEquals("/a,b", quoted.wsPath);
+        assertEquals("q.example.org", quoted.wsHost);
         assertEquals(1, r.skips.refusedVless().get(Reason.NO_TLS));
         assertEquals(1, r.skips.refusedVless().get(Reason.FLOW));
-        assertEquals(2, r.skips.refusedVless().get(Reason.OTHER_TRANSPORT));
+        assertEquals(2, r.skips.refusedVless().get(Reason.OTHER_TRANSPORT)); // grpc and Reality
+        assertEquals(1, r.skips.refusedVless().get(Reason.EARLY_DATA));
     }
 
     @Test

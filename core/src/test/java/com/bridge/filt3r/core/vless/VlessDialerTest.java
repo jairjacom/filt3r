@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -16,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -142,6 +145,121 @@ class VlessDialerTest {
             s.connect(new java.net.InetSocketAddress(address, port), timeoutMs);
             return new SocketLink(s);
         };
+    }
+
+    private record WsSeen(String head, byte[] vlessHeader, String payload) {
+    }
+
+    /** A client frame's payload, unmasked. Only the 7-bit and 16-bit length forms are needed here. */
+    private static byte[] readClientFrame(DataInputStream in) throws IOException {
+        in.readUnsignedByte();
+        int length = in.readUnsignedByte() & 0x7F;
+        if (length == 126) {
+            length = in.readUnsignedShort();
+        }
+        byte[] mask = new byte[4];
+        in.readFully(mask);
+        byte[] payload = new byte[length];
+        in.readFully(payload);
+        for (int i = 0; i < length; i++) {
+            payload[i] ^= mask[i & 3];
+        }
+        return payload;
+    }
+
+    private static byte[] serverFrame(byte[] payload) {
+        byte[] frame = new byte[2 + payload.length];
+        frame[0] = (byte) 0x82;
+        frame[1] = (byte) payload.length;
+        System.arraycopy(payload, 0, frame, 2, payload.length);
+        return frame;
+    }
+
+    /** A VLESS server behind WebSocket: upgrade, then one request frame, one payload frame, and a split reply. */
+    private CompletableFuture<WsSeen> startVlessWebSocketServer() throws Exception {
+        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(keystore(), STORE_PASSWORD);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(kmf.getKeyManagers(), null, null);
+        tlsServer = (SSLServerSocket) context.getServerSocketFactory()
+                .createServerSocket(0, 5, InetAddress.getLoopbackAddress());
+
+        CompletableFuture<WsSeen> seen = new CompletableFuture<>();
+        Thread t = new Thread(() -> {
+            try (SSLSocket s = (SSLSocket) tlsServer.accept()) {
+                DataInputStream in = new DataInputStream(s.getInputStream());
+                StringBuilder head = new StringBuilder();
+                while (!head.toString().endsWith("\r\n\r\n")) {
+                    head.append((char) in.readUnsignedByte());
+                }
+                String key = null;
+                for (String line : head.toString().split("\r\n")) {
+                    if (line.startsWith("Sec-WebSocket-Key: ")) {
+                        key = line.substring("Sec-WebSocket-Key: ".length());
+                    }
+                }
+                String accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
+                        .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
+                OutputStream out = s.getOutputStream();
+                out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                byte[] vlessHeader = readClientFrame(in);
+                String payload = new String(readClientFrame(in), StandardCharsets.US_ASCII);
+                seen.complete(new WsSeen(head.toString(), vlessHeader, payload));
+                out.write(serverFrame(new byte[] {0, 0})); // the reply header alone in its own frame
+                out.write(serverFrame(("echo:" + payload).getBytes(StandardCharsets.US_ASCII)));
+                out.flush();
+                in.read(); // keep the connection until the client is done
+            } catch (Exception e) {
+                seen.completeExceptionally(e);
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        return seen;
+    }
+
+    @Test
+    void overWebSocketTheRequestAndPayloadTravelInFramesAndTheReplyHeaderIsStillSkipped() throws Exception {
+        CompletableFuture<WsSeen> seen = startVlessWebSocketServer();
+        VlessNode node = VlessNode.parse("vless://" + UUID_TEXT + "@127.0.0.1:" + tlsServer.getLocalPort()
+                + "?security=tls&sni=vless.test&type=ws&path=%2Fvl%3Fq%3D1");
+        Dialer dialer = new VlessDialer(node, loopbackTransport(), trustingTestCertificate());
+
+        try (Link link = dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000)) {
+            link.out().write("hello".getBytes(StandardCharsets.US_ASCII));
+            link.out().flush();
+            assertEquals("echo:hello", read(link, 10));
+        }
+
+        WsSeen got = seen.get(5, TimeUnit.SECONDS);
+        assertTrue(got.head().startsWith("GET /vl?q=1 HTTP/1.1\r\n"), got.head());
+        assertTrue(got.head().contains("\r\nHost: vless.test\r\n"), got.head()); // no host= given: the server name
+        byte[] expected = new byte[26];
+        System.arraycopy(UUID_BYTES, 0, expected, 1, 16);
+        byte[] tail = {0, 1, 0x01, (byte) 0xBB, 1, 93, (byte) 184, (byte) 216, 34};
+        System.arraycopy(tail, 0, expected, 17, tail.length);
+        assertArrayEquals(expected, got.vlessHeader());
+        assertEquals("hello", got.payload());
+    }
+
+    @Test
+    void aWebSocketHostHeaderFromTheLinkIsSentInsteadOfTheServerName() throws Exception {
+        CompletableFuture<WsSeen> seen = startVlessWebSocketServer();
+        VlessNode node = VlessNode.parse("vless://" + UUID_TEXT + "@127.0.0.1:" + tlsServer.getLocalPort()
+                + "?security=tls&sni=vless.test&type=ws&host=front.example.org");
+        Dialer dialer = new VlessDialer(node, loopbackTransport(), trustingTestCertificate());
+
+        try (Link link = dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000)) {
+            link.out().write("hello".getBytes(StandardCharsets.US_ASCII));
+            link.out().flush();
+            read(link, 10);
+        }
+
+        WsSeen got = seen.get(5, TimeUnit.SECONDS);
+        assertTrue(got.head().startsWith("GET / HTTP/1.1\r\n"), got.head());
+        assertTrue(got.head().contains("\r\nHost: front.example.org\r\n"), got.head());
     }
 
     private static VlessNode node(int port, String serverName) {

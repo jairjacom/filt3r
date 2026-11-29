@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
@@ -21,6 +23,10 @@ import com.bridge.filt3r.core.vless.VlessNode;
  * rest of the file) is skipped; skipped proxies are counted.
  */
 final class ClashParser {
+
+    /** Key under which the lines of a block proxy's nested maps (ws-opts, headers) are kept, joined by commas. */
+    private static final String NESTED = "#nested";
+    private static final int MAX_NESTED = 4096;
 
     private ClashParser() {
     }
@@ -60,7 +66,12 @@ final class ClashParser {
                     putPair(rest, current);
                 }
             } else if (current != null && indent == keyIndent) {
-                putPair(body, current); // deeper lines (nested maps) are ignored
+                putPair(body, current);
+            } else if (current != null && indent > keyIndent) {
+                String nested = current.getOrDefault(NESTED, "");
+                if (nested.length() < MAX_NESTED) { // ws-opts needs a few short lines; a hostile file cannot grow this
+                    current.put(NESTED, nested.isEmpty() ? body : nested + "," + body); // read by option-specific code
+                }
             }
         }
 
@@ -154,7 +165,22 @@ final class ClashParser {
                 q.put("plugin", key);
             }
         }
+        if ("ws".equalsIgnoreCase(m.get("network"))) {
+            String opts = m.getOrDefault("ws-opts", "") + "," + m.getOrDefault(NESTED, "");
+            putIfFound(q, "path", opts, "path");
+            putIfFound(q, "host", opts, "host");
+            putIfFound(q, "max-early-data", opts, "max-early-data");
+        }
         return q;
+    }
+
+    /** The value of {@code key: value} inside a ws-opts text (a flow map, or the joined lines of a block). */
+    private static void putIfFound(Map<String, String> into, String name, String text, String key) {
+        Matcher found = Pattern.compile("(?i)(?<![\\w-])" + Pattern.quote(key) + ":\\s*(\"[^\"]*\"|'[^']*'|[^,}]*)")
+                .matcher(text);
+        if (found.find()) {
+            into.put(name, unquote(found.group(1).trim()));
+        }
     }
 
     /** "{a: 1, b: 'x, y'}" into the map; commas inside quotes do not split. */
@@ -164,12 +190,17 @@ final class ClashParser {
         inner = inner.substring(1, end < 0 ? inner.length() : end);
         StringBuilder part = new StringBuilder();
         char quote = 0;
+        int depth = 0; // commas inside a nested {...} or [...] belong to that value
         for (char c : inner.toCharArray()) {
             if (quote != 0) {
                 quote = c == quote ? 0 : quote;
             } else if (c == '\'' || c == '"') {
                 quote = c;
-            } else if (c == ',') {
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            } else if (c == ',' && depth == 0) {
                 putPair(part.toString().trim(), out);
                 part.setLength(0);
                 continue;
