@@ -9,7 +9,7 @@ import java.net.Socket;
 import com.bridge.filt3r.core.socks.Link;
 
 /** Presents a {@link Link} as a connected Socket, so TLS can run over a connection carried through a node. */
-final class LinkSocket extends Socket {
+public final class LinkSocket extends Socket {
 
     private final Link link;
     private final InetAddress address;
@@ -17,7 +17,7 @@ final class LinkSocket extends Socket {
     private boolean closed;
     private int timeoutMs;
 
-    LinkSocket(Link link, InetAddress address, int port) {
+    public LinkSocket(Link link, InetAddress address, int port) {
         this.link = link;
         this.address = address;
         this.port = port;
