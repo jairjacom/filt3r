@@ -1,19 +1,23 @@
 #!/bin/sh
 # Pushes need the user's OK. The agent sets FILT3R_PUSH_OK=1 only after the user says yes.
-# Pushing feat/* or fix/* also needs FILT3R_REVIEWED=1: set it only after skill://code-review ran on the
-# branch and every finding is fixed or knowingly accepted. spike/*, chore/* and tags are exempt.
+# Pushing feat/* or fix/* also needs a code-review stamp for the exact commit being pushed: after
+# skill://code-review ran and every finding is fixed or knowingly accepted, run
+#   git rev-parse HEAD > "$(git rev-parse --git-dir)/filt3r-reviewed"
+# A later commit invalidates the stamp. spike/*, chore/* and tags are exempt.
 # Enable once per clone: git config core.hooksPath .githooks
 if [ "$FILT3R_PUSH_OK" != "1" ]; then
   echo "pre-push: blocked. Ask the user, then run: FILT3R_PUSH_OK=1 git push ..." >&2
   exit 1
 fi
 sh "$(dirname "$0")/check-syntax.sh" || exit 1
+stamp="$(cat "$(git rev-parse --git-dir)/filt3r-reviewed" 2>/dev/null)"
 # git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
-while read -r _ _ remote_ref _; do
+while read -r _ local_sha remote_ref _; do
   case "$remote_ref" in
     refs/heads/feat/*|refs/heads/fix/*)
-      if [ "$FILT3R_REVIEWED" != "1" ]; then
-        echo "pre-push: $remote_ref has no code-review yet. Run skill://code-review, then: FILT3R_PUSH_OK=1 FILT3R_REVIEWED=1 git push ..." >&2
+      case "$local_sha" in *[!0]*) ;; *) continue ;; esac # a branch deletion has an all-zero sha
+      if [ "$stamp" != "$local_sha" ]; then
+        echo "pre-push: $remote_ref has no code-review stamp for $local_sha. Run skill://code-review on this diff, fix or accept its findings, then stamp: git rev-parse HEAD > \"\$(git rev-parse --git-dir)/filt3r-reviewed\"" >&2
         exit 1
       fi
       ;;
