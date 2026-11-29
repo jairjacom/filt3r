@@ -41,7 +41,12 @@ public final class LinkImport {
     }
 
     private static String linkAfter(String text, String scheme) {
-        int start = text.toLowerCase(java.util.Locale.ROOT).indexOf(scheme);
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        int start = lower.indexOf(scheme);
+        // "ss://" also sits inside "vless://" and "vmess://": only a match that starts a word counts.
+        while (start > 0 && isSchemeChar(lower.charAt(start - 1))) {
+            start = lower.indexOf(scheme, start + 1);
+        }
         if (start < 0) {
             return null;
         }
@@ -53,6 +58,10 @@ public final class LinkImport {
             end--;
         }
         return end > start + scheme.length() ? text.substring(start, end) : null;
+    }
+
+    private static boolean isSchemeChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.';
     }
 
     /**
@@ -94,11 +103,16 @@ public final class LinkImport {
             Messages.show(anchor, context.getString(R.string.nodes_add_hostname));
             return;
         }
-        String message = node instanceof TrojanNode
-                ? context.getString(R.string.nodes_add_message_trojan, node.host, node.port,
-                        ((TrojanNode) node).serverName)
-                : context.getString(R.string.nodes_add_message, node.host, node.port,
-                        ((ShadowsocksNode) node).suite.methodName);
+        String message;
+        if (node instanceof TrojanNode) {
+            message = context.getString(R.string.nodes_add_message_trojan, node.host, node.port,
+                    ((TrojanNode) node).serverName);
+        } else if (node instanceof ShadowsocksNode) {
+            message = context.getString(R.string.nodes_add_message, node.host, node.port,
+                    ((ShadowsocksNode) node).suite.methodName);
+        } else {
+            throw new IllegalStateException("no add message for " + node.getClass().getSimpleName());
+        }
         Dialogs.confirm(context, context.getString(R.string.nodes_add_title), message,
                 context.getString(R.string.nodes_add_action), () -> {
                     int result = backend.addManualNode(node);

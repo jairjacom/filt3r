@@ -483,7 +483,7 @@ public final class NodeManager {
      * A connection or test through this node failed; the third one in a row blacklists it. Ignored
      * while the device has no network. A node that fails again right after its blacklisting ended
      * is blacklisted again for twice as long. A {@link PermanentNodeException} (as the cause or
-     * anywhere in its chain) blacklists the node at once, until the next {@link #setNodes}.
+     * anywhere in its chain) blacklists the node at once, until the next {@link #setNodesAfterUpdate}.
      */
     public void recordFailure(Node node, String reason, Throwable cause) {
         for (Throwable t = cause; t != null; t = t.getCause()) {
@@ -541,7 +541,7 @@ public final class NodeManager {
         kill(node, false);
     }
 
-    /** Blacklists at once; {@code permanent} keeps it out until the next {@link #setNodes}, whatever the clock says. */
+    /** Blacklists at once; {@code permanent} keeps it out until the next {@link #setNodesAfterUpdate}, whatever the clock says. */
     private void kill(Node node, boolean permanent) {
         boolean changed;
         Node unpinned;

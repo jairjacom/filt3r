@@ -58,7 +58,7 @@ public final class TrojanNode extends Node {
         String name = "";
         int hash = s.indexOf('#');
         if (hash >= 0) {
-            name = cleanName(decodeUrl(s.substring(hash + 1)));
+            name = decodeUrl(s.substring(hash + 1));
             s = s.substring(0, hash);
         }
         Map<String, String> query = new HashMap<>();
