@@ -92,4 +92,18 @@ class PermanentFailureTest {
         assertEquals(1, manager.blacklistedCount());
         assertSame(b, manager.current());
     }
+
+    @Test
+    void aSavedPermanentBlacklistingComesBackOnANewManager() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        List<String> saved = manager.exportPermanent();
+        assertEquals(List.of("a.example:" + a.port), saved);
+
+        NodeManager fresh = new NodeManager(n -> { }, clock);
+        fresh.setNodes(List.of(a, b));
+        fresh.restorePermanent(saved);
+        assertEquals(1, fresh.blacklistedCount());
+        fresh.recordTest(b, 300);
+        assertSame(b, fresh.current());
+    }
 }

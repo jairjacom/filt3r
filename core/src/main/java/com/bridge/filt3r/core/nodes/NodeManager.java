@@ -2,6 +2,7 @@ package com.bridge.filt3r.core.nodes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -704,6 +705,32 @@ public final class NodeManager {
             e.next = c % SAMPLES;
             e.lastTestAt = now - r.ageMs;
         }
+    }
+
+    /** Keys ({@code host:port}) of the nodes blacklisted for good, to save between runs. */
+    public synchronized List<String> exportPermanent() {
+        List<String> out = new ArrayList<>();
+        for (String k : order) {
+            if (entries.get(k).blacklistedUntil == PERMANENT) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /** Blacklists the listed nodes for good again after a restart; keys of nodes that are not listed are ignored. */
+    public void restorePermanent(Collection<String> keys) {
+        boolean changed;
+        synchronized (this) {
+            for (String k : keys) {
+                Entry e = entries.get(k);
+                if (e != null) {
+                    e.blacklistedUntil = PERMANENT;
+                }
+            }
+            changed = reselect(current);
+        }
+        notifyChange(changed);
     }
 
     /** Counts only: no addresses, no passwords. */
