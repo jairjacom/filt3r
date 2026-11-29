@@ -1,6 +1,5 @@
 package com.bridge.filt3r.core.nodes;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /**
  * A read-only snapshot of one node for the Node list screen. It holds the node itself, so never
@@ -17,7 +16,7 @@ public final class NodeInfo {
         BLACKLISTED
     }
 
-    public final ShadowsocksNode node;
+    public final Node node;
     public final State state;
     /** Median of the recent test times in ms, or -1 if the node has never answered. */
     public final long medianMs;
@@ -37,7 +36,7 @@ public final class NodeInfo {
     /** ms since the node last answered a test this connect, or -1. */
     public final long testedAgoMs;
 
-    NodeInfo(ShadowsocksNode node, State state, long medianMs, int failures, boolean current, Boolean ipv6,
+    NodeInfo(Node node, State state, long medianMs, int failures, boolean current, Boolean ipv6,
             boolean pinned, long speedBps, boolean tried, long testedAgoMs) {
         this.node = node;
         this.state = state;

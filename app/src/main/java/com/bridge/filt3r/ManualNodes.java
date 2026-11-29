@@ -1,7 +1,8 @@
 package com.bridge.filt3r;
 
 import com.bridge.filt3r.core.nodes.NodeManager;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeUri;
 
 import java.io.File;
 import java.io.IOException;
@@ -28,12 +29,12 @@ final class ManualNodes {
     }
 
     /** The saved nodes; a line that does not parse is skipped. */
-    static List<ShadowsocksNode> read(File dir) {
-        List<ShadowsocksNode> out = new ArrayList<>();
+    static List<Node> read(File dir) {
+        List<Node> out = new ArrayList<>();
         synchronized (LOCK) {
             for (String line : lines(dir)) {
                 try {
-                    out.add(ShadowsocksNode.parse(line));
+                    out.add(NodeUri.parse(line));
                 } catch (IllegalArgumentException e) {
                     // skipped
                 }
@@ -43,10 +44,10 @@ final class ManualNodes {
     }
 
     /** @return false if a node with the same server and port is already saved */
-    static boolean add(File dir, ShadowsocksNode node) throws IOException {
+    static boolean add(File dir, Node node) throws IOException {
         synchronized (LOCK) {
             List<String> lines = lines(dir);
-            for (ShadowsocksNode n : read(dir)) {
+            for (Node n : read(dir)) {
                 if (NodeManager.keyOf(n).equals(NodeManager.keyOf(node))) {
                     return false;
                 }
@@ -57,12 +58,12 @@ final class ManualNodes {
         }
     }
 
-    static void remove(File dir, ShadowsocksNode node) throws IOException {
+    static void remove(File dir, Node node) throws IOException {
         synchronized (LOCK) {
             List<String> keep = new ArrayList<>();
             for (String line : lines(dir)) {
                 try {
-                    if (NodeManager.keyOf(ShadowsocksNode.parse(line)).equals(NodeManager.keyOf(node))) {
+                    if (NodeManager.keyOf(NodeUri.parse(line)).equals(NodeManager.keyOf(node))) {
                         continue;
                     }
                 } catch (IllegalArgumentException e) {

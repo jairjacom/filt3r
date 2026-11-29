@@ -2,7 +2,7 @@ package com.bridge.filt3r.core.backup;
 
 import com.bridge.filt3r.core.dnscrypt.ResolverStamp;
 import com.bridge.filt3r.core.firewall.AppRule;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.subscription.MiniJson;
 import com.bridge.filt3r.core.util.IpLiteral;
@@ -254,7 +254,7 @@ public final class BackupFormat {
             for (Object o : asList(root.get("manual_nodes"), "manual_nodes", MAX_NODES)) {
                 String uri = asString(o, "manual_nodes", MAX_URL);
                 try {
-                    if (IpLiteral.parse(ShadowsocksNode.parse(uri).host) == null) {
+                    if (IpLiteral.parse(NodeUri.parse(uri).host) == null) {
                         throw new IllegalArgumentException("manual_nodes");
                     }
                 } catch (IllegalArgumentException e) {

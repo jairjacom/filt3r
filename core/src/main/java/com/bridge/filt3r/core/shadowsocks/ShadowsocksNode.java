@@ -6,24 +6,21 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.bridge.filt3r.core.util.Text;
 
 /** One Shadowsocks server, parsed from an {@code ss://} URL. Never log or print this object's fields. */
-public final class ShadowsocksNode {
+public final class ShadowsocksNode extends Node {
 
     public final AeadSuite suite;
     public final String password;
-    public final String host;
-    public final int port;
-    public final String name;
 
     private ShadowsocksNode(AeadSuite suite, String password, String host, int port, String name) {
+        super(host, port, name);
         this.suite = suite;
         this.password = password;
-        this.host = host;
-        this.port = port;
-        this.name = name;
     }
 
     /**
@@ -119,6 +116,7 @@ public final class ShadowsocksNode {
     }
 
     /** A SIP002 URL that {@link #parse} reads back. Contains the password: store it only in private storage. */
+    @Override
     public String toUri() {
         String userinfo = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 (suite.methodName + ":" + password).getBytes(StandardCharsets.UTF_8));
@@ -131,12 +129,28 @@ public final class ShadowsocksNode {
      * The server address. Only IP literals are accepted: a host name would be looked up outside the
      * tunnel and reveal the node to the network. Name handling arrives with the bootstrap step.
      */
+    @Override
     public InetAddress address() throws IOException {
         InetAddress a = IpLiteral.parse(host);
         if (a == null) {
             throw new IOException("node host must be an IP address");
         }
         return a;
+    }
+
+    @Override
+    public Dialer dialer(Dialer transport) throws IOException {
+        return new ShadowsocksDialer(this, transport);
+    }
+
+    @Override
+    public Node withHost(String newHost) {
+        return of(suite.methodName, password, newHost, port, name);
+    }
+
+    @Override
+    public Node withName(String newName) {
+        return of(suite.methodName, password, host, port, newName);
     }
 
     private static String decodeBase64(String text) {

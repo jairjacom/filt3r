@@ -51,7 +51,7 @@ import com.bridge.filt3r.core.nodes.NodeInfo;
 import com.bridge.filt3r.core.nodes.NodeManager;
 import com.bridge.filt3r.core.nodes.NodeRankFile;
 import com.bridge.filt3r.core.nodes.NodeTester;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.socks.AppSocket;
 import com.bridge.filt3r.core.socks.DirectDialer;
 import com.bridge.filt3r.core.socks.FailureMode;
@@ -361,7 +361,7 @@ public class Filt3rVpnService extends VpnService {
                 watchNetwork(manager);
             }
 
-            List<ShadowsocksNode> list = store.load();
+            List<Node> list = store.load();
             if (store.anySubscriptionWithoutNodes()) {
                 // First run of a subscription: no node is up, so this download goes out directly (the
                 // bootstrap cost). It also runs when the user's own nodes exist, otherwise a newly added
@@ -706,10 +706,10 @@ public class Filt3rVpnService extends VpnService {
     }
 
     private final Object lastNodeLock = new Object();
-    private ShadowsocksNode lastNode; // the node that carried traffic before this change; null at a fresh start
+    private Node lastNode; // the node that carried traffic before this change; null at a fresh start
     private boolean lastPinned;
 
-    private void onCurrentNodeChanged(ShadowsocksNode node) {
+    private void onCurrentNodeChanged(Node node) {
         NodeManager m = nodes;
         Log.i(TAG, "current node changed: " + (node == null ? "none" : "ok") + (m == null ? "" : ", " + m.summary()));
         if (node != null) {
@@ -771,7 +771,7 @@ public class Filt3rVpnService extends VpnService {
     private void probeIpv6() {
         NodeManager m = nodes;
         NodeTester t = nodeTester;
-        ShadowsocksNode node = m == null ? null : m.current();
+        Node node = m == null ? null : m.current();
         if (node == null || t == null) {
             return;
         }
@@ -895,7 +895,7 @@ public class Filt3rVpnService extends VpnService {
      *
      * @return false if the tunnel is not running or a re-test is already under way
      */
-    static boolean retestNode(ShadowsocksNode node, Runnable done) {
+    static boolean retestNode(Node node, Runnable done) {
         Filt3rVpnService s = instance;
         NodeRuntime r = s == null ? null : s.runtime;
         ScheduledExecutorService maint = s == null ? null : s.maintenance;
@@ -905,7 +905,7 @@ public class Filt3rVpnService extends VpnService {
         try {
             maint.execute(() -> {
                 try {
-                    List<ShadowsocksNode> one = List.of(node);
+                    List<Node> one = List.of(node);
                     r.tester.testAndRecord(r.manager, one, 1);
                     for (NodeInfo n : r.manager.snapshot()) {
                         if (NodeManager.keyOf(n.node).equals(NodeManager.keyOf(node))
@@ -930,7 +930,7 @@ public class Filt3rVpnService extends VpnService {
      * Re-reads every saved node into the running list (after a pasted node was added or removed) and,
      * for an added node, tests it. Does nothing while the tunnel is down: the next start loads the file.
      */
-    static void reloadNodes(ShadowsocksNode added) {
+    static void reloadNodes(Node added) {
         Filt3rVpnService s = instance;
         NodeRuntime r = s == null ? null : s.runtime;
         ScheduledExecutorService maint = s == null ? null : s.maintenance;
@@ -954,7 +954,7 @@ public class Filt3rVpnService extends VpnService {
      *
      * @return false if the tunnel is not running
      */
-    static boolean pinNode(ShadowsocksNode node, Runnable done) {
+    static boolean pinNode(Node node, Runnable done) {
         Filt3rVpnService s = instance;
         NodeRuntime r = s == null ? null : s.runtime;
         ScheduledExecutorService maint = s == null ? null : s.maintenance;
@@ -1181,8 +1181,8 @@ public class Filt3rVpnService extends VpnService {
          * at its time cap). The current node stays unless it died.
          */
         void testRound(int top, int explore) {
-            List<ShadowsocksNode> pick = new ArrayList<>(manager.fastNodes(FAST_RETEST_MAX));
-            for (ShadowsocksNode n : manager.pickForTest(top, explore, RANDOM)) {
+            List<Node> pick = new ArrayList<>(manager.fastNodes(FAST_RETEST_MAX));
+            for (Node n : manager.pickForTest(top, explore, RANDOM)) {
                 if (!pick.contains(n)) {
                     pick.add(n);
                 }
@@ -1207,7 +1207,7 @@ public class Filt3rVpnService extends VpnService {
                 manager.startSweep();
                 Log.i(TAG, "full scan started: " + manager.summary());
             }
-            List<ShadowsocksNode> batch = manager.nextSweepBatch(SWEEP_WINDOW_MS,
+            List<Node> batch = manager.nextSweepBatch(SWEEP_WINDOW_MS,
                     TimeUnit.SECONDS.toMillis(SWEEP_STEP_S), SWEEP_MAX_BATCH, RANDOM);
             if (!batch.isEmpty()) {
                 tester.testAndRecord(manager, batch, SWEEP_THREADS);
@@ -1216,7 +1216,7 @@ public class Filt3rVpnService extends VpnService {
             manager.finishSweep();
             Log.i(TAG, "full scan done: " + manager.summary());
             if (manager.currentIsSlow()) {
-                List<ShadowsocksNode> fast = manager.fastNodes(SLOW_SWITCH_CHECK);
+                List<Node> fast = manager.fastNodes(SLOW_SWITCH_CHECK);
                 if (!fast.isEmpty()) {
                     tester.testAndRecord(manager, fast, SLOW_SWITCH_CHECK);
                     if (Thread.currentThread().isInterrupted()) {
@@ -1319,7 +1319,7 @@ public class Filt3rVpnService extends VpnService {
 
         /** Probes every working node for IPv6 egress, so the Node list can show it on every row. */
         void ipv6Round() {
-            List<ShadowsocksNode> working = new ArrayList<>();
+            List<Node> working = new ArrayList<>();
             for (NodeInfo n : manager.snapshot()) {
                 if (n.state == NodeInfo.State.WORKING) {
                     working.add(n.node);
@@ -1331,7 +1331,7 @@ public class Filt3rVpnService extends VpnService {
 
         /** Speed-tests the best-ranked working nodes, one at a time. */
         void speedRound(int top) {
-            List<ShadowsocksNode> best = new ArrayList<>();
+            List<Node> best = new ArrayList<>();
             for (NodeInfo n : manager.snapshot()) {
                 if (n.state == NodeInfo.State.WORKING && best.size() < top) {
                     best.add(n.node);
@@ -1765,7 +1765,7 @@ public class Filt3rVpnService extends VpnService {
     };
 
     /** Writes the node that just became current to the node history (only when the user switched it on). */
-    private void recordNode(ShadowsocksNode node) {
+    private void recordNode(Node node) {
         if (node == null || !new Settings(this).historyEnabled()) {
             return;
         }

@@ -12,8 +12,6 @@ import java.util.concurrent.TimeUnit;
 import com.bridge.filt3r.core.dns.DnsWire;
 import com.bridge.filt3r.core.dnscrypt.DnsCryptStamp;
 import com.bridge.filt3r.core.dnscrypt.DnsCryptUpstream;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksDialer;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.http.HttpsFetcher;
 import com.bridge.filt3r.core.dns.UpstreamNameResolver;
@@ -49,7 +47,7 @@ public final class NodeTester implements NodeProbe {
      * a real answer proves the node can reach IPv6 destinations. A failure also happens if that one
      * resolver is down, in which case IPv6 stays off (apps use IPv4).
      */
-    public boolean hasIpv6(ShadowsocksNode node) {
+    public boolean hasIpv6(Node node) {
         try {
             query(node, ipv6Stamp);
             return true;
@@ -60,20 +58,20 @@ public final class NodeTester implements NodeProbe {
 
     /** @return milliseconds until the answer arrived; @throws IOException if the node does not work */
     @Override
-    public long test(ShadowsocksNode node) throws IOException {
+    public long test(Node node) throws IOException {
         long start = System.nanoTime();
         query(node, stamp);
         return (System.nanoTime() - start) / 1_000_000;
     }
 
-    private void query(ShadowsocksNode node, DnsCryptStamp resolver) throws IOException {
-        DnsCryptUpstream upstream = new DnsCryptUpstream(resolver, new ShadowsocksDialer(node, direct));
+    private void query(Node node, DnsCryptStamp resolver) throws IOException {
+        DnsCryptUpstream upstream = new DnsCryptUpstream(resolver, node.dialer(direct));
         byte[] answer = upstream.query(DnsWire.query(TEST_NAME, DnsWire.TYPE_A));
         DnsWire.answers(answer, DnsWire.TYPE_A); // throws if the resolver reported an error
     }
 
     @Override
-    public boolean works(ShadowsocksNode node) {
+    public boolean works(Node node) {
         try {
             test(node);
             return true;
@@ -83,7 +81,7 @@ public final class NodeTester implements NodeProbe {
     }
 
     /** Tests the nodes in parallel and records each result in the manager. Blocks until done or timed out. */
-    public void testAndRecord(NodeManager manager, List<ShadowsocksNode> nodes, int threads) {
+    public void testAndRecord(NodeManager manager, List<Node> nodes, int threads) {
         startRound(manager, nodes, threads).awaitDone();
     }
 
@@ -152,14 +150,14 @@ public final class NodeTester implements NodeProbe {
     }
 
     /** Starts testing the nodes in parallel and returns at once. */
-    public Round startRound(NodeManager manager, List<ShadowsocksNode> nodes, int threads) {
+    public Round startRound(NodeManager manager, List<Node> nodes, int threads) {
         return start(manager, nodes, threads, this);
     }
 
-    static Round start(NodeManager manager, List<ShadowsocksNode> nodes, int threads, NodeProbe probe) {
+    static Round start(NodeManager manager, List<Node> nodes, int threads, NodeProbe probe) {
         ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(threads, nodes.size())));
         Round round = new Round(manager, pool, nodes.size());
-        for (ShadowsocksNode n : nodes) {
+        for (Node n : nodes) {
             pool.execute(() -> {
                 try {
                     manager.recordTest(n, probe.test(n));
@@ -186,8 +184,8 @@ public final class NodeTester implements NodeProbe {
      *
      * @return bytes per second; @throws IOException if nothing arrived
      */
-    public long speed(ShadowsocksNode node) throws IOException {
-        ShadowsocksDialer dialer = new ShadowsocksDialer(node, direct);
+    public long speed(Node node) throws IOException {
+        Dialer dialer = node.dialer(direct);
         HttpsFetcher fetcher = new HttpsFetcher(dialer,
                 new UpstreamNameResolver(new DnsCryptUpstream(stamp, dialer)));
         try (InputStream in = fetcher.stream(SPEED_URL)) {
@@ -215,8 +213,8 @@ public final class NodeTester implements NodeProbe {
      * and records each result. A failed speed test says nothing about whether the node is alive,
      * so it is not counted as a node failure.
      */
-    public void speedAndRecord(NodeManager manager, List<ShadowsocksNode> nodes) {
-        for (ShadowsocksNode n : nodes) {
+    public void speedAndRecord(NodeManager manager, List<Node> nodes) {
+        for (Node n : nodes) {
             try {
                 manager.setSpeed(n, speed(n));
             } catch (IOException | RuntimeException e) {
@@ -229,12 +227,12 @@ public final class NodeTester implements NodeProbe {
      * Probes the nodes for IPv6 egress in parallel and records each result. A node that cannot
      * be probed counts as having no IPv6 (the safe side). Blocks until done or timed out.
      */
-    public void ipv6AndRecord(NodeManager manager, List<ShadowsocksNode> nodes, int threads) {
+    public void ipv6AndRecord(NodeManager manager, List<Node> nodes, int threads) {
         if (nodes.isEmpty()) {
             return;
         }
         ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(threads, nodes.size())));
-        for (ShadowsocksNode n : nodes) {
+        for (Node n : nodes) {
             pool.execute(() -> manager.setIpv6(n, hasIpv6(n)));
         }
         pool.shutdown();

@@ -35,7 +35,7 @@ import com.bridge.filt3r.core.nodes.NodeManager;
 import com.bridge.filt3r.core.filter.FilterStatus;
 import com.bridge.filt3r.core.filter.UserOverrides;
 import com.bridge.filt3r.core.firewall.AppRule;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.util.ConnectionLog;
 import com.bridge.filt3r.core.util.QueryLog;
@@ -1175,7 +1175,7 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public boolean retestNode(ShadowsocksNode node, Runnable done) {
+    public boolean retestNode(Node node, Runnable done) {
         return Filt3rVpnService.retestNode(node, done);
     }
 
@@ -1185,7 +1185,7 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public boolean pin(ShadowsocksNode node, Runnable done) {
+    public boolean pin(Node node, Runnable done) {
         return Filt3rVpnService.pinNode(node, done);
     }
 
@@ -1210,7 +1210,7 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public void hideNode(ShadowsocksNode node) {
+    public void hideNode(Node node) {
         java.util.Set<String> keys = settings.hiddenNodes();
         keys.add(com.bridge.filt3r.core.nodes.NodeManager.keyOf(node));
         settings.setHiddenNodes(keys);
@@ -1792,7 +1792,7 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public int source(ShadowsocksNode node) {
+    public int source(Node node) {
         return NodeStore.sourceOf(node);
     }
 
@@ -1802,10 +1802,9 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public int addManualNode(ShadowsocksNode node) {
+    public int addManualNode(Node node) {
         // A link without a name gets its address as the name, so the list row is not blank.
-        ShadowsocksNode named = node.name.isEmpty()
-                ? ShadowsocksNode.of(node.suite.methodName, node.password, node.host, node.port, node.host) : node;
+        Node named = node.name.isEmpty() ? node.withName(node.host) : node;
         try {
             if (!ManualNodes.add(getFilesDir(), named)) {
                 return NodesPanel.Backend.ADD_DUPLICATE;
@@ -1818,7 +1817,7 @@ public class MainActivity extends Activity
     }
 
     @Override
-    public void removeManualNode(ShadowsocksNode node) {
+    public void removeManualNode(Node node) {
         try {
             ManualNodes.remove(getFilesDir(), node);
         } catch (IOException e) {

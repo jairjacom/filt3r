@@ -2,7 +2,8 @@ package com.bridge.filt3r;
 
 import com.bridge.filt3r.core.backup.BackupFormat;
 import com.bridge.filt3r.core.filter.UserOverrides;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeUri;
 
 import java.io.File;
 import java.io.IOException;
@@ -47,7 +48,7 @@ final class SettingsBackup {
             for (Settings.Subscription s : settings.subscriptions()) {
                 b.subscriptions.add(new BackupFormat.Subscription(s.slot, s.url, s.intervalHours, s.enabled));
             }
-            for (ShadowsocksNode n : ManualNodes.read(filesDir)) {
+            for (Node n : ManualNodes.read(filesDir)) {
                 b.manualNodes.add(n.toUri());
             }
         }
@@ -90,7 +91,7 @@ final class SettingsBackup {
             r.subscriptions++;
         }
         for (String uri : b.manualNodes) {
-            if (ManualNodes.add(filesDir, ShadowsocksNode.parse(uri))) {
+            if (ManualNodes.add(filesDir, NodeUri.parse(uri))) {
                 r.nodes++;
             }
         }

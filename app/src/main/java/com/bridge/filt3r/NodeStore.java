@@ -2,8 +2,9 @@ package com.bridge.filt3r;
 
 import com.bridge.filt3r.core.dns.NameResolver;
 import com.bridge.filt3r.core.http.HttpsFetcher;
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
+import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeManager;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.subscription.HostNameResolver;
 import com.bridge.filt3r.core.subscription.SubscriptionParser;
 
@@ -57,10 +58,10 @@ final class NodeStore {
      * a node the user added owns its server and port, even if a subscription lists it too, so it shows as
      * "Added by you" and sits at the top; otherwise the first subscription to list a node owns it.
      */
-    List<ShadowsocksNode> load() {
-        Map<String, ShadowsocksNode> all = new LinkedHashMap<>();
+    List<Node> load() {
+        Map<String, Node> all = new LinkedHashMap<>();
         Map<String, Integer> owner = new HashMap<>();
-        for (ShadowsocksNode n : ManualNodes.read(dir)) {
+        for (Node n : ManualNodes.read(dir)) {
             if (all.putIfAbsent(n.host + ":" + n.port, n) == null) {
                 owner.put(NodeManager.keyOf(n), ManualNodes.SOURCE);
             }
@@ -68,7 +69,7 @@ final class NodeStore {
         for (Settings.Subscription s : subscriptions) {
             for (String line : cachedLines(s)) {
                 try {
-                    ShadowsocksNode n = ShadowsocksNode.parse(line);
+                    Node n = NodeUri.parse(line);
                     if (hidden.contains(NodeManager.keyOf(n))) {
                         continue;
                     }
@@ -89,7 +90,7 @@ final class NodeStore {
     private static volatile int sourceKinds;
 
     /** The subscription slot (0-2) that supplied the node, or -1 if unknown. */
-    static int sourceOf(ShadowsocksNode n) {
+    static int sourceOf(Node n) {
         Integer slot = sources.get(NodeManager.keyOf(n));
         return slot == null ? -1 : slot;
     }
@@ -218,8 +219,8 @@ final class NodeStore {
      */
     synchronized void updateOne(Settings.Subscription s, HttpsFetcher fetcher, NameResolver names) throws IOException {
         try {
-            List<ShadowsocksNode> nodes = SubscriptionParser.parse(fetcher.get(s.url)).nodes;
-            List<ShadowsocksNode> resolved = HostNameResolver.resolve(nodes, names);
+            List<Node> nodes = SubscriptionParser.parse(fetcher.get(s.url)).nodes;
+            List<Node> resolved = HostNameResolver.resolve(nodes, names);
             if (resolved.isEmpty()) {
                 throw new IOException("subscription held no usable node");
             }
@@ -261,9 +262,9 @@ final class NodeStore {
         return new File(dir, "nodes_" + s.slot + ".txt");
     }
 
-    private void save(Settings.Subscription s, List<ShadowsocksNode> nodes) throws IOException {
+    private void save(Settings.Subscription s, List<Node> nodes) throws IOException {
         StringBuilder text = new StringBuilder(URL_MARK).append(s.url).append('\n');
-        for (ShadowsocksNode n : nodes) {
+        for (Node n : nodes) {
             text.append(n.toUri()).append('\n');
         }
         File tmp = new File(dir, "nodes_" + s.slot + ".tmp");

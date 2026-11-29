@@ -10,7 +10,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 
 /** Pins down what NodeHealth does when the current node fails but is not blacklisted yet. */
 class NodeHealthTest {
@@ -19,9 +18,9 @@ class NodeHealthTest {
     private NodeManager manager;
     private TestSupport.FakeProbe probe;
     private NodeHealth check;
-    private ShadowsocksNode a;
-    private ShadowsocksNode b;
-    private ShadowsocksNode c;
+    private Node a;
+    private Node b;
+    private Node c;
 
     @BeforeEach
     void setUp() {
