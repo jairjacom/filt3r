@@ -720,6 +720,7 @@ public class NodesPanel extends LinearLayout {
         name.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
         card.addView(name);
         card.addView(detailLine(context, context.getString(R.string.nodes_detail_address), n.node.host + ":" + n.node.port));
+        card.addView(detailLine(context, context.getString(R.string.nodes_detail_protocol), protocolLabel(context, n.node)));
         card.addView(detailLine(context, context.getString(R.string.nodes_detail_status), stateText(context, n)));
         card.addView(detailLine(context, context.getString(R.string.nodes_detail_latency), n.medianMs >= 0
                 ? context.getString(R.string.nodes_ms, n.medianMs) : context.getString(R.string.nodes_detail_not_measured)));
@@ -831,6 +832,11 @@ public class NodesPanel extends LinearLayout {
                 com.google.android.material.R.attr.colorOnSurface)));
         b.setLayoutParams(new LayoutParams(dp(48), dp(48)));
         return b;
+    }
+
+    private static String protocolLabel(Context context, Node node) {
+        return context.getString(node.protocol() == Node.Protocol.TROJAN
+                ? R.string.nodes_protocol_trojan : R.string.nodes_protocol_ss);
     }
 
     private static String sourceTag(Context context, int source) {
@@ -1037,6 +1043,7 @@ public class NodesPanel extends LinearLayout {
             if (!loc.countryCode.isEmpty()) {
                 sub.append(loc.flag).append(' ').append(loc.countryCode).append("  ·  ");
             }
+            sub.append(protocolLabel(getContext(), n.node)).append("  ·  ");
             sub.append(bySpeed ? ms : speed);
             int source = backend.source(n.node);
             if (source == Backend.SOURCE_MANUAL || (source >= 0 && backend.sourceCount() > 1)) {
@@ -1097,6 +1104,7 @@ public class NodesPanel extends LinearLayout {
             if (!loc.countryCode.isEmpty()) {
                 said.append(", ").append(loc.countryCode);
             }
+            said.append(", ").append(protocolLabel(getContext(), n.node));
             said.append(", ").append(n.medianMs >= 0
                     ? getContext().getString(R.string.nodes_said_ms, n.medianMs)
                     : getContext().getString(R.string.nodes_not_measured));

@@ -271,6 +271,9 @@
     <string name="nodes_detail_on">On</string>
     <string name="nodes_detail_off">Off</string>
     <string name="nodes_detail_subscription">Subscription</string>
+    <string name="nodes_detail_protocol">Protocol</string>
+    <string name="nodes_protocol_ss">SS</string>
+    <string name="nodes_protocol_trojan">Trojan</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>
     <string name="nodes_unpin">Unpin</string>

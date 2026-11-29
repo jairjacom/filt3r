@@ -114,6 +114,11 @@ public final class TrojanNode extends Node {
     }
 
     @Override
+    public Protocol protocol() {
+        return Protocol.TROJAN;
+    }
+
+    @Override
     public String toUri() {
         return "trojan://" + encodeUrl(password) + "@" + NodeText.linkHost(host) + ":" + port + "?sni="
                 + encodeUrl(serverName) + "#" + encodeUrl(name);
