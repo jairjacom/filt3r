@@ -133,4 +133,35 @@ class SubscriptionParserVlessTest {
         assertEquals(r.skips.refusedVless(), back.refusedVless());
         assertEquals(2, back.total());
     }
+
+    @Test
+    void fingerprintAndUnknownAlpnAreCountedNotSkippedAndSurviveTheCacheLine() {
+        String base = "vless://" + ID + "@203.0.113.%d:443?security=tls&sni=example.org";
+        SubscriptionParser.Result r = SubscriptionParser.parse(String.join("\n",
+                String.format(base, 20) + "&fp=chrome",
+                String.format(base, 21) + "&fp=firefox&alpn=h2%2Chttp%2F1.1",
+                String.format(base, 22) + "&alpn=http%2F1.1",
+                String.format(base, 23)));
+
+        assertEquals(4, r.nodes.size());
+        assertEquals(0, r.skips.total(), "ignored options are not skipped entries");
+        assertEquals(2, r.skips.ignored().get(ImportSkips.IgnoredOption.FINGERPRINT));
+        assertEquals(1, r.skips.ignored().get(ImportSkips.IgnoredOption.ALPN));
+
+        ImportSkips back = ImportSkips.decode(r.skips.encode());
+        assertEquals(r.skips.ignored(), back.ignored());
+        assertTrue(ImportSkips.decode("i=NOPE:3,ALPN:x;o=0").ignored().isEmpty());
+    }
+
+    @Test
+    void clashFingerprintAndAlpnAreCounted() {
+        SubscriptionParser.Result r = SubscriptionParser.parse(String.join("\n",
+                "proxies:",
+                "  - {name: a, type: vless, server: 203.0.113.30, port: 443, uuid: " + ID
+                        + ", tls: true, servername: example.org, client-fingerprint: chrome, alpn: [h2, http/1.1]}"));
+
+        assertEquals(1, r.nodes.size());
+        assertEquals(1, r.skips.ignored().get(ImportSkips.IgnoredOption.FINGERPRINT));
+        assertEquals(1, r.skips.ignored().get(ImportSkips.IgnoredOption.ALPN));
+    }
 }

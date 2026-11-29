@@ -40,6 +40,26 @@ public final class ImportSkipText {
             }
             out.append(context.getString(R.string.import_skip_trojan, String.join(", ", parts)));
         }
+        if (!skips.refusedVless().isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<VlessRejectedException.Reason, Integer> e : skips.refusedVless().entrySet()) {
+                parts.add(context.getString(countText(e.getKey()), e.getValue()));
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(context.getString(R.string.import_skip_vless, String.join(", ", parts)));
+        }
+        if (!skips.ignored().isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignored().entrySet()) {
+                parts.add(context.getString(countText(e.getKey()), e.getValue()));
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(context.getString(R.string.import_skip_ignored, String.join(", ", parts)));
+        }
         return out.toString();
     }
 
@@ -74,6 +94,27 @@ public final class ImportSkipText {
             case NO_SERVER_NAME -> R.string.import_skip_no_server_name;
             case HOST_NAME -> R.string.import_skip_host_name;
             case OTHER_TRANSPORT -> R.string.import_skip_transport;
+        };
+    }
+
+    /** The count phrase for a VLESS entry left out of a subscription import, with the count as its argument. */
+    private static int countText(VlessRejectedException.Reason reason) {
+        return switch (reason) {
+            case NO_TLS -> R.string.import_skip_vless_no_tls;
+            case OTHER_TRANSPORT -> R.string.import_skip_transport;
+            case FLOW -> R.string.import_skip_vless_flow;
+            case ENCRYPTION -> R.string.import_skip_vless_encryption;
+            case EARLY_DATA -> R.string.import_skip_vless_early_data;
+            case INSECURE_CERTIFICATE -> R.string.import_skip_insecure;
+            case NO_SERVER_NAME -> R.string.import_skip_no_server_name;
+            case HOST_NAME -> R.string.import_skip_host_name;
+        };
+    }
+
+    private static int countText(ImportSkips.IgnoredOption option) {
+        return switch (option) {
+            case FINGERPRINT -> R.string.import_skip_fingerprint;
+            case ALPN -> R.string.import_skip_alpn;
         };
     }
 

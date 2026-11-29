@@ -49,14 +49,21 @@ public final class VlessNode extends Node {
     /** The WebSocket request path, starting with '/'. Empty on TCP. */
     public final String wsPath;
 
+    /** True when the link named a TLS fingerprint (fp=): read and dropped, the platform's own TLS is used. */
+    public final boolean ignoredFingerprint;
+    /** True when the link named ALPN protocols other than http/1.1: read and dropped. */
+    public final boolean ignoredAlpn;
+
     private VlessNode(String uuid, String host, int port, String serverName, boolean webSocket, String wsHost,
-            String wsPath, String name) {
+            String wsPath, String name, boolean ignoredFingerprint, boolean ignoredAlpn) {
         super(host, port, name);
         this.uuid = uuid;
         this.serverName = serverName;
         this.webSocket = webSocket;
         this.wsHost = wsHost;
         this.wsPath = wsPath;
+        this.ignoredFingerprint = ignoredFingerprint;
+        this.ignoredAlpn = ignoredAlpn;
     }
 
     /**
@@ -103,7 +110,8 @@ public final class VlessNode extends Node {
      * The same checks as {@link #parse}, for fields that did not come from a link (a Clash proxy).
      *
      * @param query link option names in lower case: type, network, security, headertype, flow, encryption,
-     *              plugin, sni, peer, host, path, ed, max-early-data, allowinsecure, insecure, skip-cert-verify
+     *              plugin, sni, peer, host, path, ed, max-early-data, allowinsecure, insecure, skip-cert-verify,
+     *              fp, alpn (the last two are only counted as ignored)
      * @throws VlessRejectedException   if the node is not usable
      * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
      */
@@ -161,8 +169,11 @@ public final class VlessNode extends Node {
                 throw new IllegalArgumentException("bad websocket path or host");
             }
         }
+        boolean ignoredFingerprint = !query.getOrDefault("fp", "").isEmpty();
+        String alpn = query.getOrDefault("alpn", "").replaceAll("[\\[\\]\"' ]", "").toLowerCase(Locale.ROOT);
+        boolean ignoredAlpn = !alpn.isEmpty() && !alpn.equals("http/1.1");
         return new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
-                cleanName(name == null ? "" : name));
+                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
     }
 
     @Override
@@ -187,12 +198,14 @@ public final class VlessNode extends Node {
 
     @Override
     public Node withHost(String newHost) {
-        return new VlessNode(uuid, newHost, port, serverName, webSocket, wsHost, wsPath, name);
+        return new VlessNode(uuid, newHost, port, serverName, webSocket, wsHost, wsPath, name, ignoredFingerprint,
+                ignoredAlpn);
     }
 
     @Override
     public Node withName(String newName) {
-        return new VlessNode(uuid, host, port, serverName, webSocket, wsHost, wsPath, cleanName(newName));
+        return new VlessNode(uuid, host, port, serverName, webSocket, wsHost, wsPath, cleanName(newName),
+                ignoredFingerprint, ignoredAlpn);
     }
 
     /** The 16 raw bytes of the uuid, as sent in the request header. */

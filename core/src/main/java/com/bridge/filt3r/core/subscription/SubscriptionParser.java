@@ -107,6 +107,7 @@ public final class SubscriptionParser {
             }
             try {
                 Node n = NodeUri.parse(l);
+                skips.recordAccepted(n);
                 if (seen.add(n.host + ":" + n.port)) {
                     nodes.add(n);
                 }

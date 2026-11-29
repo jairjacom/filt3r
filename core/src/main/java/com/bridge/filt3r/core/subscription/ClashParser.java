@@ -80,8 +80,11 @@ final class ClashParser {
         ImportSkips skips = new ImportSkips();
         for (Map<String, String> m : items) {
             Node n = toNode(m, skips);
-            if (n != null && seen.add(n.host + ":" + n.port)) {
-                nodes.add(n);
+            if (n != null) {
+                skips.recordAccepted(n);
+                if (seen.add(n.host + ":" + n.port)) {
+                    nodes.add(n);
+                }
             }
         }
         return new SubscriptionParser.Result(nodes, skips);
@@ -147,13 +150,16 @@ final class ClashParser {
     /** A Clash vless proxy's fields under the option names of a vless:// link, which VlessNode checks. */
     private static Map<String, String> vlessOptions(Map<String, String> m) {
         Map<String, String> q = new HashMap<>();
-        for (String key : new String[] {"network", "skip-cert-verify", "flow", "encryption", "plugin", "sni"}) {
+        for (String key : new String[] {"network", "skip-cert-verify", "flow", "encryption", "plugin", "sni", "alpn"}) {
             if (m.containsKey(key)) {
                 q.put(key, m.get(key));
             }
         }
         if (!q.containsKey("sni") && m.containsKey("servername")) {
             q.put("sni", m.get("servername"));
+        }
+        if (m.containsKey("client-fingerprint")) {
+            q.put("fp", m.get("client-fingerprint"));
         }
         if (m.containsKey("reality-opts")) {
             q.put("security", "reality");
