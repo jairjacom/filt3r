@@ -90,6 +90,11 @@ public final class ShadowsocksNode extends Node {
         return new ShadowsocksNode(AeadSuite.fromMethod(method), password, host, port, name == null ? "" : name);
     }
 
+    @Override
+    public Protocol protocol() {
+        return Protocol.SHADOWSOCKS;
+    }
+
     /** A SIP002 URL that {@link #parse} reads back. Contains the password: store it only in private storage. */
     @Override
     public String toUri() {

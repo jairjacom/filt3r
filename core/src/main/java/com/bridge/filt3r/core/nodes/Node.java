@@ -13,6 +13,9 @@ import com.bridge.filt3r.core.util.IpLiteral;
  */
 public abstract class Node {
 
+    /** The protocols a node can speak. The screen maps each to its own label text. */
+    public enum Protocol { SHADOWSOCKS, TROJAN }
+
     public final String host;
     public final int port;
     public final String name;
@@ -22,6 +25,9 @@ public abstract class Node {
         this.port = port;
         this.name = name;
     }
+
+    /** This node's own protocol, never guessed from its link text. */
+    public abstract Protocol protocol();
 
     /** A link that {@link NodeUri#parse} reads back. May contain the password: store it only in private storage. */
     public abstract String toUri();
