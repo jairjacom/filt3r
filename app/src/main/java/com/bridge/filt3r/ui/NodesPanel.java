@@ -34,6 +34,7 @@ import com.bridge.filt3r.R;
 import com.bridge.filt3r.core.nodes.NodeInfo;
 import com.bridge.filt3r.core.nodes.NodeLocation;
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.vless.VlessNode;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
@@ -840,15 +841,23 @@ public class NodesPanel extends LinearLayout {
                 return context.getString(R.string.nodes_protocol_ss);
             case TROJAN:
                 return context.getString(R.string.nodes_protocol_trojan);
+            case VLESS:
+                return context.getString(((VlessNode) node).webSocket
+                        ? R.string.nodes_protocol_vless_ws : R.string.nodes_protocol_vless);
             default:
                 throw new IllegalStateException("no label for " + node.protocol());
         }
     }
 
-    /** What a screen reader says: "SS" would be read letter by letter. */
+    /** What a screen reader says: "SS" and "VLESS/WS" would be read letter by letter. */
     private static String protocolSaid(Context context, Node node) {
-        return node.protocol() == Node.Protocol.SHADOWSOCKS
-                ? context.getString(R.string.nodes_said_protocol_ss) : protocolLabel(context, node);
+        if (node.protocol() == Node.Protocol.SHADOWSOCKS) {
+            return context.getString(R.string.nodes_said_protocol_ss);
+        }
+        if (node instanceof VlessNode && ((VlessNode) node).webSocket) {
+            return context.getString(R.string.nodes_said_protocol_vless_ws);
+        }
+        return protocolLabel(context, node);
     }
 
     private static String sourceTag(Context context, int source) {

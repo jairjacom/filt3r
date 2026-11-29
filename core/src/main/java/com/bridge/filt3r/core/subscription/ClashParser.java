@@ -7,19 +7,26 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
+import com.bridge.filt3r.core.vless.VlessNode;
 
 /**
- * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss} and
- * {@code type: trojan} entries. Not a YAML parser: it handles the two shapes Clash
+ * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss}, {@code type: trojan}
+ * and {@code type: vless} entries. Not a YAML parser: it handles the two shapes Clash
  * files use for a proxy, a block ("- name: x" followed by indented keys) and a flow map
  * ("- {name: x, server: y}"). Everything else (other proxy types, entries with a plugin, the
  * rest of the file) is skipped; skipped proxies are counted.
  */
 final class ClashParser {
+
+    /** Key under which the lines of a block proxy's nested maps (ws-opts, headers) are kept, joined by commas. */
+    private static final String NESTED = "#nested";
+    private static final int MAX_NESTED = 4096;
 
     private ClashParser() {
     }
@@ -59,7 +66,12 @@ final class ClashParser {
                     putPair(rest, current);
                 }
             } else if (current != null && indent == keyIndent) {
-                putPair(body, current); // deeper lines (nested maps) are ignored
+                putPair(body, current);
+            } else if (current != null && indent > keyIndent) {
+                String nested = current.getOrDefault(NESTED, "");
+                if (nested.length() < MAX_NESTED) { // ws-opts needs a few short lines; a hostile file cannot grow this
+                    current.put(NESTED, nested.isEmpty() ? body : nested + "," + body); // read by option-specific code
+                }
             }
         }
 
@@ -69,6 +81,7 @@ final class ClashParser {
         for (Map<String, String> m : items) {
             Node n = toNode(m, skips);
             if (n != null && seen.add(n.host + ":" + n.port)) {
+                skips.recordAccepted(n);
                 nodes.add(n);
             }
         }
@@ -90,6 +103,10 @@ final class ClashParser {
             if ("trojan".equals(type)) {
                 return TrojanNode.of(m.get("password"), m.get("server"), Integer.parseInt(m.get("port")),
                         trojanOptions(m), m.get("name"));
+            }
+            if ("vless".equals(type)) {
+                return VlessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
+                        vlessOptions(m), m.get("name"));
             }
         } catch (IllegalArgumentException e) {
             skips.record(e);
@@ -128,6 +145,48 @@ final class ClashParser {
         return q;
     }
 
+    /** A Clash vless proxy's fields under the option names of a vless:// link, which VlessNode checks. */
+    private static Map<String, String> vlessOptions(Map<String, String> m) {
+        Map<String, String> q = new HashMap<>();
+        for (String key : new String[] {"network", "skip-cert-verify", "flow", "encryption", "plugin", "sni", "alpn"}) {
+            if (m.containsKey(key)) {
+                q.put(key, m.get(key));
+            }
+        }
+        if (!q.containsKey("sni") && m.containsKey("servername")) {
+            q.put("sni", m.get("servername"));
+        }
+        if (m.containsKey("client-fingerprint")) {
+            q.put("fp", m.get("client-fingerprint"));
+        }
+        if (m.containsKey("reality-opts")) {
+            q.put("security", "reality");
+        } else if ("true".equalsIgnoreCase(m.get("tls"))) {
+            q.put("security", "tls");
+        }
+        for (String key : TROJAN_OTHER_TRANSPORT) {
+            if (m.containsKey(key) && !key.equals("reality-opts")) {
+                q.put("plugin", key);
+            }
+        }
+        if ("ws".equalsIgnoreCase(m.get("network"))) {
+            String opts = m.getOrDefault("ws-opts", "") + "," + m.getOrDefault(NESTED, "");
+            putIfFound(q, "path", opts, "path");
+            putIfFound(q, "host", opts, "host");
+            putIfFound(q, "max-early-data", opts, "max-early-data");
+        }
+        return q;
+    }
+
+    /** The value of {@code key: value} inside a ws-opts text (a flow map, or the joined lines of a block). */
+    private static void putIfFound(Map<String, String> into, String name, String text, String key) {
+        Matcher found = Pattern.compile("(?i)(?<![\\w-])" + Pattern.quote(key) + ":\\s*(\"[^\"]*\"|'[^']*'|[^,}]*)")
+                .matcher(text);
+        if (found.find()) {
+            into.put(name, unquote(found.group(1).trim()));
+        }
+    }
+
     /** "{a: 1, b: 'x, y'}" into the map; commas inside quotes do not split. */
     private static void parseFlow(String flow, Map<String, String> out) {
         String inner = flow.trim();
@@ -135,12 +194,17 @@ final class ClashParser {
         inner = inner.substring(1, end < 0 ? inner.length() : end);
         StringBuilder part = new StringBuilder();
         char quote = 0;
+        int depth = 0; // commas inside a nested {...} or [...] belong to that value
         for (char c : inner.toCharArray()) {
             if (quote != 0) {
                 quote = c == quote ? 0 : quote;
             } else if (c == '\'' || c == '"') {
                 quote = c;
-            } else if (c == ',') {
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            } else if (c == ',' && depth == 0) {
                 putPair(part.toString().trim(), out);
                 part.setLength(0);
                 continue;
