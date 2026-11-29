@@ -80,11 +80,9 @@ final class ClashParser {
         ImportSkips skips = new ImportSkips();
         for (Map<String, String> m : items) {
             Node n = toNode(m, skips);
-            if (n != null) {
+            if (n != null && seen.add(n.host + ":" + n.port)) {
                 skips.recordAccepted(n);
-                if (seen.add(n.host + ":" + n.port)) {
-                    nodes.add(n);
-                }
+                nodes.add(n);
             }
         }
         return new SubscriptionParser.Result(nodes, skips);

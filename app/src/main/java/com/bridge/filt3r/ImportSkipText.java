@@ -12,15 +12,16 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The words for what an import left out: the skip counts of a subscription as short lines (unsupported
- * protocols by name, Trojan refusals by reason), and the sentence for one refused Trojan link.
+ * The words for what an import left out or ignored: the skip counts of a subscription as short lines
+ * (unsupported protocols by name, Trojan and VLESS refusals by reason, ignored VLESS options), and the
+ * sentence for one refused Trojan or VLESS link.
  */
 public final class ImportSkipText {
 
     private ImportSkipText() {
     }
 
-    /** One line per kind of skip, or an empty string when nothing but unreadable entries was skipped. */
+    /** One line per kind of skip or ignored option, or an empty string when there is nothing to say (unreadable entries are not named). */
     static String describe(Context context, ImportSkips skips) {
         StringBuilder out = new StringBuilder();
         if (!skips.unsupported().isEmpty()) {

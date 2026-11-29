@@ -276,6 +276,7 @@
     <string name="nodes_protocol_trojan">Trojan</string>
     <string name="nodes_protocol_vless">VLESS</string>
     <string name="nodes_protocol_vless_ws">VLESS/WS</string>
+    <string name="nodes_said_protocol_vless_ws">VLESS over WebSocket</string>
     <string name="nodes_said_protocol_ss">Shadowsocks</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>

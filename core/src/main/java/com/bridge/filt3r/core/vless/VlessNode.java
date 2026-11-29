@@ -49,9 +49,9 @@ public final class VlessNode extends Node {
     /** The WebSocket request path, starting with '/'. Empty on TCP. */
     public final String wsPath;
 
-    /** True when the link named a TLS fingerprint (fp=): read and dropped, the platform's own TLS is used. */
+    /** True when the link named a TLS fingerprint (fp=): read and dropped. Not in {@link #toUri}: a node read back from a cache or backup has this false. */
     public final boolean ignoredFingerprint;
-    /** True when the link named ALPN protocols other than http/1.1: read and dropped. */
+    /** True when the link named ALPN protocols other than http/1.1: read and dropped. Not in {@link #toUri}, like the fingerprint flag. */
     public final boolean ignoredAlpn;
 
     private VlessNode(String uuid, String host, int port, String serverName, boolean webSocket, String wsHost,

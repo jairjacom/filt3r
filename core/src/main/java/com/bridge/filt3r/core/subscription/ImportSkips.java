@@ -15,7 +15,8 @@ import com.bridge.filt3r.core.vless.VlessRejectedException;
 
 /**
  * The entries of one import that were left out, and why: protocols we do not support (by scheme name),
- * the reasons a Trojan or VLESS entry is refused, and entries that are simply unusable. Subscription text is
+ * the reasons a Trojan or VLESS entry is refused, and entries that are simply unusable; plus the options of
+ * kept VLESS nodes that are ignored. Subscription text is
  * untrusted, so only a few scheme names are kept; the rest count as unusable.
  */
 public final class ImportSkips {
@@ -88,7 +89,10 @@ public final class ImportSkips {
         return Collections.unmodifiableMap(refusedVless);
     }
 
-    /** Options of accepted VLESS nodes that we read but do not act on, by option. Not skipped entries: not in {@link #total}. */
+    /**
+     * Options of kept VLESS nodes that we read but do not act on, by option. Not skipped entries, so not in
+     * {@link #total}. Saved in the subscription cache line; each subscription update replaces them.
+     */
     public Map<IgnoredOption, Integer> ignored() {
         return Collections.unmodifiableMap(ignored);
     }

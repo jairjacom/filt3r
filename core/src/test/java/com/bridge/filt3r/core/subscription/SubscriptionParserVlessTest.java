@@ -154,6 +154,15 @@ class SubscriptionParserVlessTest {
     }
 
     @Test
+    void aRepeatedNodeCountsItsIgnoredOptionsOnce() {
+        String line = "vless://" + ID + "@203.0.113.40:443?security=tls&sni=example.org&fp=chrome";
+        SubscriptionParser.Result r = SubscriptionParser.parse(line + "\n" + line);
+
+        assertEquals(1, r.nodes.size());
+        assertEquals(1, r.skips.ignored().get(ImportSkips.IgnoredOption.FINGERPRINT));
+    }
+
+    @Test
     void clashFingerprintAndAlpnAreCounted() {
         SubscriptionParser.Result r = SubscriptionParser.parse(String.join("\n",
                 "proxies:",

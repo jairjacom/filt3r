@@ -849,10 +849,15 @@ public class NodesPanel extends LinearLayout {
         }
     }
 
-    /** What a screen reader says: "SS" would be read letter by letter. */
+    /** What a screen reader says: "SS" and "VLESS/WS" would be read letter by letter. */
     private static String protocolSaid(Context context, Node node) {
-        return node.protocol() == Node.Protocol.SHADOWSOCKS
-                ? context.getString(R.string.nodes_said_protocol_ss) : protocolLabel(context, node);
+        if (node.protocol() == Node.Protocol.SHADOWSOCKS) {
+            return context.getString(R.string.nodes_said_protocol_ss);
+        }
+        if (node instanceof VlessNode && ((VlessNode) node).webSocket) {
+            return context.getString(R.string.nodes_said_protocol_vless_ws);
+        }
+        return protocolLabel(context, node);
     }
 
     private static String sourceTag(Context context, int source) {

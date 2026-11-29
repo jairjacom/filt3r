@@ -107,8 +107,8 @@ public final class SubscriptionParser {
             }
             try {
                 Node n = NodeUri.parse(l);
-                skips.recordAccepted(n);
                 if (seen.add(n.host + ":" + n.port)) {
+                    skips.recordAccepted(n);
                     nodes.add(n);
                 }
             } catch (IllegalArgumentException e) {
