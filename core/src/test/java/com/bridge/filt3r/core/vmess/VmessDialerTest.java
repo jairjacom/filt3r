@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
-import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.nodes.PermanentNodeException;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -127,7 +127,7 @@ class VmessDialerTest {
                 InputStream in = s.getInputStream();
                 OutputStream out = s.getOutputStream();
                 if (serveWebSocket) {
-                    upgradeHead = upgrade(in, out);
+                    upgradeHead = WebSocketTestServer.acceptUpgrade(in, out);
                     in = new ClientFrames(in);
                     out = new ServerFrames(out);
                 }
@@ -149,31 +149,6 @@ class VmessDialerTest {
         t.setDaemon(true);
         t.start();
         return seen;
-    }
-
-    /** Answers the upgrade request; returns its head. */
-    private static String upgrade(InputStream in, OutputStream out) throws IOException {
-        StringBuilder head = new StringBuilder();
-        while (!head.toString().endsWith("\r\n\r\n")) {
-            head.append((char) in.read());
-        }
-        String key = null;
-        for (String line : head.toString().split("\r\n")) {
-            if (line.startsWith("Sec-WebSocket-Key: ")) {
-                key = line.substring("Sec-WebSocket-Key: ".length());
-            }
-        }
-        String accept;
-        try {
-            accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
-                    .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IOException(e);
-        }
-        out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-        out.flush();
-        return head.toString();
     }
 
     /** The payload bytes of the client's masked frames (each under 64 KiB), as one stream. */
@@ -275,7 +250,7 @@ class VmessDialerTest {
         assertEquals("echo:hello", new String(link.in().readAllBytes(), StandardCharsets.US_ASCII));
         link.shutdownOutput();
         assertEquals("hello", seen.get(5, TimeUnit.SECONDS).payload());
-        assertEquals(true, ended.get(5, TimeUnit.SECONDS), "the end chunk reached the server inside a frame");
+        assertTrue(ended.get(5, TimeUnit.SECONDS), "the end chunk reached the server inside a frame");
         link.close();
         return upgradeHead;
     }
@@ -319,7 +294,7 @@ class VmessDialerTest {
             assertArrayEquals(new byte[] {(byte) 203, 0, 113, 9}, r.address());
             assertEquals(NOW, r.timestamp());
             assertEquals(cipher.securityId, r.security());
-            assertEquals(true, ended.get(5, TimeUnit.SECONDS), "the end chunk reached the server");
+            assertTrue(ended.get(5, TimeUnit.SECONDS), "the end chunk reached the server");
             link.close();
         }
     }

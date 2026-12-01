@@ -106,7 +106,10 @@ class VmessNodeTest {
     @Test
     void webSocketEarlyDataIsRefusedAndABadPathIsMalformed() {
         assertEquals(Reason.EARLY_DATA, refused(with("\"net\":\"ws\",\"path\":\"/a?ed=2048\"")));
-        assertThrows(IllegalArgumentException.class, () -> VmessNode.parse(with("\"net\":\"ws\",\"path\":\"/a b\"")));
+        IllegalArgumentException bad = assertThrows(IllegalArgumentException.class,
+                () -> VmessNode.parse(with("\"net\":\"ws\",\"path\":\"/a b\"")));
+        assertFalse(bad instanceof VmessRejectedException, "malformed, not a refusal");
+        assertThrows(IllegalArgumentException.class, () -> VmessNode.parse(with("\"net\":\"ws\",\"host\":\"a b\"")));
     }
 
     @Test

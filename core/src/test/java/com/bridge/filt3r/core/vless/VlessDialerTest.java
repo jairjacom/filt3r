@@ -17,8 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
-import java.security.MessageDigest;
-import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -33,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
 import com.bridge.filt3r.core.socks.SocketLink;
@@ -188,25 +187,11 @@ class VlessDialerTest {
         Thread t = new Thread(() -> {
             try (SSLSocket s = (SSLSocket) tlsServer.accept()) {
                 DataInputStream in = new DataInputStream(s.getInputStream());
-                StringBuilder head = new StringBuilder();
-                while (!head.toString().endsWith("\r\n\r\n")) {
-                    head.append((char) in.readUnsignedByte());
-                }
-                String key = null;
-                for (String line : head.toString().split("\r\n")) {
-                    if (line.startsWith("Sec-WebSocket-Key: ")) {
-                        key = line.substring("Sec-WebSocket-Key: ".length());
-                    }
-                }
-                String accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
-                        .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
                 OutputStream out = s.getOutputStream();
-                out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                        + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                out.flush();
+                String head = WebSocketTestServer.acceptUpgrade(in, out);
                 byte[] vlessHeader = readClientFrame(in);
                 String payload = new String(readClientFrame(in), StandardCharsets.US_ASCII);
-                seen.complete(new WsSeen(head.toString(), vlessHeader, payload));
+                seen.complete(new WsSeen(head, vlessHeader, payload));
                 out.write(serverFrame(new byte[] {0, 0})); // the reply header alone in its own frame
                 out.write(serverFrame(("echo:" + payload).getBytes(StandardCharsets.US_ASCII)));
                 out.flush();

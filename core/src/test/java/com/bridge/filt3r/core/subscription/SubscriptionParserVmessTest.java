@@ -111,7 +111,10 @@ class SubscriptionParserVmessTest {
                 + "      path: /block\n"
                 + "  - {name: c, type: vmess, server: 203.0.113.9, port: 443, uuid: " + ID
                 + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: ws,"
-                + " ws-opts: {path: /e, max-early-data: 2048}}\n";
+                + " ws-opts: {path: /e, max-early-data: 2048}}\n"
+                + "  - {name: d, type: vmess, server: 203.0.113.10, port: 443, uuid: " + ID
+                + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: ws,"
+                + " ws-opts: {path: /h, v2ray-http-upgrade: true}}\n";
 
         SubscriptionParser.Result r = SubscriptionParser.parse(yaml);
 
@@ -121,7 +124,8 @@ class SubscriptionParserVmessTest {
         assertEquals("/vm", a.wsPath);
         assertEquals("cdn.example.org", a.wsHost);
         assertEquals("/block", ((VmessNode) r.nodes.get(1)).wsPath);
-        assertEquals(1, r.skips.total(), "the early-data entry");
+        assertEquals(2, r.skips.total(), "the early-data entry and the HTTPUpgrade entry");
+        assertEquals(1, r.skips.refusedVmess().get(VmessRejectedException.Reason.OTHER_TRANSPORT));
     }
 
     @Test

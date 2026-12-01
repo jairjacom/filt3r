@@ -86,6 +86,8 @@ class SubscriptionParserVlessTest {
                 + ", tls: true, servername: example.org, network: ws, ws-opts: {path: /e, max-early-data: 2048}}\n"
                 + "  - {name: quoted, type: vless, server: 203.0.113.15, port: 443, uuid: " + ID
                 + ", tls: true, servername: example.org, network: ws, ws-opts: {path: \"/a,b\", headers: {Host: 'q.example.org'}}}\n"
+                + "  - {name: upgrade, type: vless, server: 203.0.113.16, port: 443, uuid: " + ID
+                + ", tls: true, servername: example.org, network: ws, ws-opts: {path: /u, v2ray-http-upgrade: true}}\n"
                 + "  - name: reality\n"
                 + "    type: vless\n"
                 + "    server: 203.0.113.11\n"
@@ -120,7 +122,7 @@ class SubscriptionParserVlessTest {
         assertEquals("q.example.org", quoted.wsHost);
         assertEquals(1, r.skips.refusedVless().get(Reason.NO_TLS));
         assertEquals(1, r.skips.refusedVless().get(Reason.FLOW));
-        assertEquals(2, r.skips.refusedVless().get(Reason.OTHER_TRANSPORT)); // grpc and Reality
+        assertEquals(3, r.skips.refusedVless().get(Reason.OTHER_TRANSPORT)); // grpc, Reality and HTTPUpgrade
         assertEquals(1, r.skips.refusedVless().get(Reason.EARLY_DATA));
     }
 

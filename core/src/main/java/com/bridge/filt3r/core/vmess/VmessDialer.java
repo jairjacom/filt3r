@@ -21,7 +21,8 @@ import com.bridge.filt3r.core.socks.Link;
 
 /**
  * Reaches destinations through one VMess AEAD server: TLS to the server (certificate checked against the node's
- * server name), then the VMess request, then the data as chunks. TCP only, no Mux, legacy authentication not built.
+ * server name), optionally a WebSocket upgrade, then the VMess request, then the data as chunks (inside binary
+ * frames over WebSocket). No Mux, legacy authentication not built.
  * The request asks for the standard chunk stream and nothing else (no metadata masking, no padding, no authenticated
  * length), which every VMess AEAD server accepts.
  * Wire format: https://www.v2fly.org/en_US/developer/protocols/vmess.html (see {@link VmessSession}). The server

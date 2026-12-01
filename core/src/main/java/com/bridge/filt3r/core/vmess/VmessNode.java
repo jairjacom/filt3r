@@ -115,8 +115,8 @@ public final class VmessNode extends Node {
     /**
      * The same checks as {@link #parse}, for fields that did not come from a link (a Clash proxy).
      *
-     * @param options link option names in lower case: net (tcp, raw or another network), headertype, tls ("tls" or
-     *                "true"), scy (cipher), aid (alterId), sni, host, path, alpn, fp (the last two are only counted
+     * @param options link option names in lower case: net (tcp, raw, ws or another network), headertype, tls ("tls" or
+     *                "true"), scy (cipher), aid (alterId), sni, host, path, ed and max-early-data (only checked), alpn, fp (the last two are only counted
      *                as ignored), insecure, allowinsecure, skip-cert-verify
      * @throws VmessRejectedException   if the node is not usable
      * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
