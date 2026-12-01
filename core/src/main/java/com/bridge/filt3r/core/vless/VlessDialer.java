@@ -2,14 +2,11 @@ package com.bridge.filt3r.core.vless;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetAddress;
 
-import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.http.LinkSocket;
-import com.bridge.filt3r.core.http.WebSocketConnection;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -63,15 +60,10 @@ public final class VlessDialer implements Dialer {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
-            plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = plain.startTls(tlsFactory, serverName, serverPort);
-            WebSocketConnection ws = webSocket
-                    ? WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath) : null;
-            OutputStream out = ws == null ? tls.getOutputStream() : ws.out();
-            out.write(request(address, port));
-            out.flush();
-            tls.setSoTimeout(0);
-            return new VlessLink(tls, ws);
+            LinkSocket.Tunnel tunnel = plain.openTunnel(timeoutMs, tlsFactory, serverName, serverPort, wsHost,
+                    webSocket ? wsPath : null);
+            tunnel.sendRequest(request(address, port));
+            return new VlessLink(tunnel.tls(), tunnel.ws());
         } catch (IOException e) {
             plain.closeQuietly();
             throw e;

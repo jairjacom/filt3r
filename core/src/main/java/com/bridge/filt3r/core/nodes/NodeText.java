@@ -22,7 +22,7 @@ public final class NodeText {
     /**
      * Splits {@code host:port} or {@code [ipv6]:port}.
      *
-     * @throws IllegalArgumentException if the text has no host, or the port is missing or not 1..65535
+     * @throws MalformedLinkException if the text has no host, or the port is missing or not 1..65535
      */
     public static HostPort parseHostPort(String text) {
         String host;
@@ -30,14 +30,14 @@ public final class NodeText {
         if (text.startsWith("[")) {
             int end = text.indexOf(']');
             if (end < 0 || text.length() < end + 3 || text.charAt(end + 1) != ':') {
-                throw new IllegalArgumentException("bad host:port");
+                throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
             }
             host = text.substring(1, end);
             portText = text.substring(end + 2);
         } else {
             int colon = text.lastIndexOf(':');
             if (colon <= 0) {
-                throw new IllegalArgumentException("bad host:port");
+                throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
             }
             host = text.substring(0, colon);
             portText = text.substring(colon + 1);
@@ -46,10 +46,10 @@ public final class NodeText {
         try {
             port = Integer.parseInt(portText);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("bad port");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("bad port");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         return new HostPort(host, port);
     }
@@ -59,9 +59,17 @@ public final class NodeText {
         return host.contains(":") ? "[" + host + "]" : host;
     }
 
-    /** Percent-decoding where a {@code +} stays a plus (links are not form data). */
+    /**
+     * Percent-decoding where a {@code +} stays a plus (links are not form data).
+     *
+     * @throws MalformedLinkException if a percent sign is not followed by two hex digits
+     */
     public static String decodeUrl(String text) {
-        return URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
+        try {
+            return URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ENCODING);
+        }
     }
 
     /** The reverse of {@link #decodeUrl}: a space becomes {@code %20}. */

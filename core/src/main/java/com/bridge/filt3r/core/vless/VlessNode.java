@@ -14,6 +14,7 @@ import java.util.Map;
 
 import javax.net.ssl.SSLSocketFactory;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.nodes.WebSocketOptions;
@@ -66,15 +67,15 @@ public final class VlessNode extends Node {
      * name, no server name.
      *
      * @throws VlessRejectedException   if the link is well formed but not usable
-     * @throws IllegalArgumentException if the link is malformed or too long
+     * @throws MalformedLinkException   if the link is malformed or too long
      */
     public static VlessNode parse(String uri) {
         String s = uri.trim();
         if (s.length() > MAX_LINK) {
-            throw new IllegalArgumentException("link too long");
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         if (!s.regionMatches(true, 0, "vless://", 0, 8)) {
-            throw new IllegalArgumentException("not a vless:// URL");
+            throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
         s = s.substring(8);
         String name = "";
@@ -93,7 +94,7 @@ public final class VlessNode extends Node {
 
         int at = s.lastIndexOf('@');
         if (at <= 0) {
-            throw new IllegalArgumentException("missing uuid@");
+            throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
         }
         String uuid = decodeUrl(s.substring(0, at));
         NodeText.HostPort endpoint = NodeText.parseHostPort(s.substring(at + 1));
@@ -107,12 +108,14 @@ public final class VlessNode extends Node {
      *              plugin, sni, peer, host, path, ed, max-early-data, allowinsecure, insecure, skip-cert-verify,
      *              fp, alpn (the last two are only counted as ignored)
      * @throws VlessRejectedException   if the node is not usable
-     * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
+     * @throws MalformedLinkException   if the uuid, host or port is missing or invalid
      */
     public static VlessNode of(String uuid, String host, int port, Map<String, String> query, String name) {
-        if (!NodeText.isUuid(uuid) || host == null || host.isEmpty() || port < 1
-                || port > 65535) {
-            throw new IllegalArgumentException("bad uuid or host, or bad port");
+        if (!NodeText.isUuid(uuid)) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_CREDENTIAL);
+        }
+        if (host == null || host.isEmpty() || port < 1 || port > 65535) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         String security = query.getOrDefault("security", "").toLowerCase(Locale.ROOT);
         if (usesOtherTransport(query, security)) {

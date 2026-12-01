@@ -1,10 +1,12 @@
 package com.bridge.filt3r.core.vmess;
 
+import com.bridge.filt3r.core.nodes.NodeRejectedException;
+
 /**
  * A well-formed VMess link that we refuse to use (see .scratch/vmess/spec.md). The reason lets an
- * import count the refusals. A malformed link is a plain IllegalArgumentException, not this.
+ * import count the refusals. A malformed link is a MalformedLinkException, not this.
  */
-public final class VmessRejectedException extends IllegalArgumentException {
+public final class VmessRejectedException extends NodeRejectedException {
 
     public enum Reason {
         /** The link has no TLS: the AEAD header is protected but a plain link is easy to fingerprint and we do not use it. */
@@ -32,6 +34,7 @@ public final class VmessRejectedException extends IllegalArgumentException {
         this.reason = reason;
     }
 
+    @Override
     public Reason reason() {
         return reason;
     }

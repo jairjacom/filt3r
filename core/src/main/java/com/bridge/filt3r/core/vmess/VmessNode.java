@@ -16,6 +16,7 @@ import java.util.Map;
 
 import javax.net.ssl.SSLSocketFactory;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.nodes.NodeUri;
@@ -70,15 +71,15 @@ public final class VmessNode extends Node {
      * early data, insecure certificate, host name, no server name.
      *
      * @throws VmessRejectedException   if the link is well formed but not usable
-     * @throws IllegalArgumentException if the link is malformed or too long
+     * @throws MalformedLinkException   if the link is malformed or too long
      */
     public static VmessNode parse(String uri) {
         String s = uri.trim();
         if (s.length() > NodeUri.MAX_LINK) {
-            throw new IllegalArgumentException("link too long");
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         if (!s.regionMatches(true, 0, "vmess://", 0, 8)) {
-            throw new IllegalArgumentException("not a vmess:// URL");
+            throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
         s = s.substring(8);
         int hash = s.indexOf('#');
@@ -99,16 +100,21 @@ public final class VmessNode extends Node {
         try {
             port = Integer.parseInt(fields.getOrDefault("port", "").trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("bad port");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         return of(fields.get("id"), fields.get("add"), port, options, fields.getOrDefault("ps", ""));
     }
 
     /** The link's JSON object as text fields with lower-case names. */
     private static Map<String, String> fieldsOf(String json) {
-        Object parsed = MiniJson.parse(json);
+        Object parsed;
+        try {
+            parsed = MiniJson.parse(json);
+        } catch (IllegalArgumentException e) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ENCODING);
+        }
         if (!(parsed instanceof Map)) {
-            throw new IllegalArgumentException("vmess link is not a JSON object");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ENCODING);
         }
         Map<String, String> fields = new HashMap<>();
         for (Map.Entry<?, ?> e : ((Map<?, ?>) parsed).entrySet()) {
@@ -124,12 +130,14 @@ public final class VmessNode extends Node {
      *                "true"), scy (cipher), aid (alterId), sni, host, path, ed and max-early-data (only checked), alpn, fp (the last two are only counted
      *                as ignored), insecure, allowinsecure, skip-cert-verify
      * @throws VmessRejectedException   if the node is not usable
-     * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
+     * @throws MalformedLinkException   if the uuid, host or port is missing or invalid
      */
     public static VmessNode of(String uuid, String host, int port, Map<String, String> options, String name) {
-        if (!NodeText.isUuid(uuid) || host == null || host.isEmpty() || port < 1
-                || port > 65535) {
-            throw new IllegalArgumentException("bad uuid or host, or bad port");
+        if (!NodeText.isUuid(uuid)) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_CREDENTIAL);
+        }
+        if (host == null || host.isEmpty() || port < 1 || port > 65535) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         VmessCipher cipher = refuseUnusable(host, options);
         String serverName = serverNameOf(options);
@@ -142,7 +150,7 @@ public final class VmessNode extends Node {
                 wsPath, cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
         // The saved link must read back: backups and the node list refuse anything over the cap.
         if (node.toUri().length() > NodeUri.MAX_LINK) {
-            throw new IllegalArgumentException("link too long");
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         return node;
     }
@@ -252,10 +260,8 @@ public final class VmessNode extends Node {
             byte[] bytes = Base64.getDecoder().decode(cleaned);
             return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString();
-        } catch (CharacterCodingException e) {
-            throw new IllegalArgumentException("vmess link is not UTF-8");
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("vmess link is not base64");
+        } catch (CharacterCodingException | IllegalArgumentException e) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ENCODING);
         }
     }
 

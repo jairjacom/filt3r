@@ -6,14 +6,12 @@ import android.view.View;
 import com.bridge.filt3r.ImportSkipText;
 import com.bridge.filt3r.R;
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeRejectedException;
 import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
-import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.vless.VlessNode;
-import com.bridge.filt3r.core.vless.VlessRejectedException;
 import com.bridge.filt3r.core.vmess.VmessNode;
-import com.bridge.filt3r.core.vmess.VmessRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -103,17 +101,11 @@ public final class LinkImport {
         Node node;
         try {
             node = NodeUri.parse(link);
-        } catch (TrojanRejectedException e) {
-            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
-            return;
-        } catch (VlessRejectedException e) {
-            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
-            return;
-        } catch (VmessRejectedException e) {
-            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
+        } catch (NodeRejectedException e) {
+            Messages.show(anchor, context.getString(ImportSkipText.refusal(e)));
             return;
         } catch (IllegalArgumentException e) {
-            Messages.show(anchor, context.getString(R.string.nodes_add_bad, e.getMessage()));
+            Messages.show(anchor, context.getString(R.string.nodes_add_bad));
             return;
         }
         if (IpLiteral.parse(node.host) == null) {
