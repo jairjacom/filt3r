@@ -2,6 +2,7 @@ package com.bridge.filt3r.core.socks;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -84,16 +85,7 @@ public final class FragmentingDialer implements Dialer {
             if (!split) {
                 return link;
             }
-            try {
-                return new SplitLink(link, new FirstRecordSplitter(link.out()));
-            } catch (IOException | RuntimeException e) {
-                try {
-                    link.close();
-                } catch (IOException ignored) {
-                    // nothing to do
-                }
-                throw e;
-            }
+            return new SplitLink(link);
         }
 
         @Override
@@ -111,20 +103,22 @@ public final class FragmentingDialer implements Dialer {
     private static final class SplitLink implements Link {
 
         private final Link link;
-        private final OutputStream out;
+        private OutputStream out; // guarded by this; made on first use so dialing never fails on it
 
-        SplitLink(Link link, OutputStream out) {
+        SplitLink(Link link) {
             this.link = link;
-            this.out = out;
         }
 
         @Override
-        public java.io.InputStream in() throws IOException {
+        public InputStream in() throws IOException {
             return link.in();
         }
 
         @Override
-        public OutputStream out() {
+        public synchronized OutputStream out() throws IOException {
+            if (out == null) {
+                out = new FirstRecordSplitter(link.out());
+            }
             return out;
         }
 

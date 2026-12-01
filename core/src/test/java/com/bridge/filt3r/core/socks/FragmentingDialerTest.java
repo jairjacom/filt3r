@@ -12,24 +12,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyStore;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
-import javax.net.ssl.TrustManagerFactory;
 
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.TlsTestCertificate;
 import com.bridge.filt3r.core.http.LinkSocket;
 
 /**
@@ -43,34 +38,51 @@ class FragmentingDialerTest {
     /** One thing the dialer did to the link: a write, or a flush. */
     private record Event(byte[] bytes, long nanos) { }
 
+    /** Records what is written to the link and flushed; with a delegate it also passes everything on to the real link. */
     private static final class Recorder implements Dialer {
         final List<Event> events = new ArrayList<>();
+        private final Dialer delegate;
         int dials;
 
+        Recorder() {
+            this(null);
+        }
+
+        Recorder(Dialer delegate) {
+            this.delegate = delegate;
+        }
+
         @Override
-        public Link dial(InetAddress address, int port, int timeoutMs) {
+        public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
             dials++;
+            Link real = delegate == null ? null : delegate.dial(address, port, timeoutMs);
             return new Link() {
                 private final OutputStream out = new OutputStream() {
                     @Override
-                    public void write(int b) {
-                        events.add(new Event(new byte[] {(byte) b}, System.nanoTime()));
+                    public void write(int b) throws IOException {
+                        write(new byte[] {(byte) b}, 0, 1);
                     }
 
                     @Override
-                    public void write(byte[] b, int off, int len) {
-                        events.add(new Event(java.util.Arrays.copyOfRange(b, off, off + len), System.nanoTime()));
+                    public void write(byte[] b, int off, int len) throws IOException {
+                        events.add(new Event(Arrays.copyOfRange(b, off, off + len), System.nanoTime()));
+                        if (real != null) {
+                            real.out().write(b, off, len);
+                        }
                     }
 
                     @Override
-                    public void flush() {
+                    public void flush() throws IOException {
                         events.add(new Event(null, System.nanoTime()));
+                        if (real != null) {
+                            real.out().flush();
+                        }
                     }
                 };
 
                 @Override
-                public InputStream in() {
-                    return new ByteArrayInputStream(new byte[0]);
+                public InputStream in() throws IOException {
+                    return real == null ? new ByteArrayInputStream(new byte[0]) : real.in();
                 }
 
                 @Override
@@ -79,15 +91,24 @@ class FragmentingDialerTest {
                 }
 
                 @Override
-                public void setReadTimeout(int ms) {
+                public void setReadTimeout(int ms) throws IOException {
+                    if (real != null) {
+                        real.setReadTimeout(ms);
+                    }
                 }
 
                 @Override
-                public void shutdownOutput() {
+                public void shutdownOutput() throws IOException {
+                    if (real != null) {
+                        real.shutdownOutput();
+                    }
                 }
 
                 @Override
-                public void close() {
+                public void close() throws IOException {
+                    if (real != null) {
+                        real.close();
+                    }
                 }
             };
         }
@@ -127,7 +148,7 @@ class FragmentingDialerTest {
     }
 
     private static byte[] slice(byte[] a, int from, int to) {
-        return java.util.Arrays.copyOfRange(a, from, to);
+        return Arrays.copyOfRange(a, from, to);
     }
 
     private static Link dialTls(Recorder base, boolean on) throws IOException {
@@ -296,33 +317,8 @@ class FragmentingDialerTest {
 
     @Test
     void aRealTlsServerCompletesTheHandshakeOverTheSplitHello() throws Exception {
-        Path keystore = Files.createTempFile("frag-test", ".p12");
-        Files.delete(keystore);
-        keystore.toFile().deleteOnExit();
-        String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "frag", "-keyalg", "RSA", "-keysize", "2048",
-                "-validity", "3650", "-dname", "CN=frag.test", "-ext", "SAN=dns:frag.test", "-storetype", "PKCS12",
-                "-keystore", keystore.toString(), "-storepass", "changeit", "-keypass", "changeit")
-                .redirectErrorStream(true).start();
-        String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("keytool failed: " + output);
-        }
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (InputStream in = Files.newInputStream(keystore)) {
-            ks.load(in, "changeit".toCharArray());
-        }
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(ks, "changeit".toCharArray());
-        SSLContext serverContext = SSLContext.getInstance("TLS");
-        serverContext.init(kmf.getKeyManagers(), null, null);
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init(ks);
-        SSLContext clientContext = SSLContext.getInstance("TLS");
-        clientContext.init(null, tmf.getTrustManagers(), null);
-        SSLSocketFactory clientFactory = clientContext.getSocketFactory();
-
-        try (SSLServerSocket server = (SSLServerSocket) serverContext.getServerSocketFactory()
+        TlsTestCertificate cert = TlsTestCertificate.forHost("frag.test");
+        try (SSLServerSocket server = (SSLServerSocket) cert.server.getServerSocketFactory()
                 .createServerSocket(0, 5, ADDRESS)) {
             CompletableFuture<String> served = new CompletableFuture<>();
             Thread t = new Thread(() -> {
@@ -340,17 +336,20 @@ class FragmentingDialerTest {
             t.setDaemon(true);
             t.start();
 
-            Dialer direct = new DirectDialer(socket -> true);
-            Link link = new FragmentingDialer(direct, () -> true).forTls()
-                    .dial(ADDRESS, server.getLocalPort(), 5000);
+            Recorder wire = new Recorder(new DirectDialer(socket -> true));
+            Link link = new FragmentingDialer(wire, () -> true).forTls().dial(ADDRESS, server.getLocalPort(), 5000);
             try (LinkSocket plain = new LinkSocket(link, ADDRESS, server.getLocalPort())) {
                 plain.setSoTimeout(5000);
-                SSLSocket tls = plain.startTls(clientFactory, "frag.test", server.getLocalPort());
+                SSLSocket tls = plain.startTls(cert.client.getSocketFactory(), "frag.test", server.getLocalPort());
                 tls.getOutputStream().write("hi".getBytes(StandardCharsets.US_ASCII));
                 tls.getOutputStream().flush();
                 assertEquals("echo:hi", new String(tls.getInputStream().readNBytes(7), StandardCharsets.US_ASCII));
             }
             assertTrue(served.get(5, TimeUnit.SECONDS).startsWith("TLS"));
+            List<byte[]> writes = wire.writes();
+            assertEquals(13, writes.get(0).length, "the real hello went out as a 13-byte first piece");
+            assertEquals(0x16, writes.get(1)[0] & 0xFF, "followed by a second handshake record");
+            assertEquals(0x03, writes.get(1)[1] & 0xFF);
         }
     }
 }
