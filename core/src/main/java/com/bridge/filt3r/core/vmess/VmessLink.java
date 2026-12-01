@@ -108,11 +108,11 @@ final class VmessLink implements Link {
         }
 
         private void writeChunk(byte[] plain, int off, int len) throws IOException {
-            byte[] sealed = cipher.seal(plain, off, len);
-            byte[] frame = new byte[2 + sealed.length];
-            frame[0] = (byte) (sealed.length >> 8);
-            frame[1] = (byte) sealed.length;
-            System.arraycopy(sealed, 0, frame, 2, sealed.length);
+            int sealedLength = len + TAG;
+            byte[] frame = new byte[2 + sealedLength];
+            frame[0] = (byte) (sealedLength >> 8);
+            frame[1] = (byte) sealedLength;
+            cipher.sealInto(plain, off, len, frame, 2);
             sink.write(frame);
         }
     }
@@ -123,7 +123,9 @@ final class VmessLink implements Link {
         private final InputStream source;
         private final VmessSession session;
         private VmessSession.ChunkCipher cipher;
-        private byte[] current = new byte[0];
+        private byte[] sealed; // allocated with the first chunk and reused, so an idle connection costs nothing
+        private byte[] plain;
+        private int limit;
         private int pos;
         private boolean ended;
 
@@ -143,20 +145,20 @@ final class VmessLink implements Link {
             if (len == 0) {
                 return 0;
             }
-            while (pos >= current.length) {
+            while (pos >= limit) {
                 if (ended || !nextChunk()) {
                     return -1;
                 }
             }
-            int n = Math.min(len, current.length - pos);
-            System.arraycopy(current, pos, b, off, n);
+            int n = Math.min(len, limit - pos);
+            System.arraycopy(plain, pos, b, off, n);
             pos += n;
             return n;
         }
 
         @Override
         public int available() {
-            return current.length - pos;
+            return limit - pos;
         }
 
         @Override
@@ -186,11 +188,14 @@ final class VmessLink implements Link {
             if (size < TAG || size > MAX_CHUNK) {
                 throw new IOException("vmess: bad chunk length");
             }
-            byte[] sealed = new byte[size];
+            if (sealed == null) {
+                sealed = new byte[MAX_CHUNK];
+                plain = new byte[MAX_CHUNK - TAG];
+            }
             readFully(source, sealed, 0, size);
-            current = cipher.open(sealed, 0, size);
+            limit = cipher.openInto(sealed, 0, size, plain);
             pos = 0;
-            if (current.length == 0) {
+            if (limit == 0) {
                 ended = true;
                 return false;
             }

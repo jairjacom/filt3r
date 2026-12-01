@@ -43,6 +43,8 @@ final class VmessSession {
     private final VmessCipher cipher;
     private final byte[] requestKey = new byte[16];
     private final byte[] requestIv = new byte[16];
+    private final byte[] responseKey;
+    private final byte[] responseIv;
     private final int responseV;
     private final Random random;
 
@@ -53,6 +55,8 @@ final class VmessSession {
         random.nextBytes(requestKey);
         random.nextBytes(requestIv);
         this.responseV = random.nextInt(256);
+        this.responseKey = Arrays.copyOf(sha256(requestKey), 16);
+        this.responseIv = Arrays.copyOf(sha256(requestIv), 16);
     }
 
     /** Authentication id, sealed length, nonce and sealed header, ready to send before the first chunk. */
@@ -120,8 +124,6 @@ final class VmessSession {
      * @throws IOException if the header does not authenticate, or its check byte is not ours
      */
     boolean readResponseHeader(InputStream in) throws IOException {
-        byte[] responseKey = Arrays.copyOf(sha256(requestKey), 16);
-        byte[] responseIv = Arrays.copyOf(sha256(requestIv), 16);
         byte[] sealedLength = new byte[2 + TAG];
         int first = in.read(sealedLength, 0, sealedLength.length);
         if (first < 0) {
@@ -146,7 +148,7 @@ final class VmessSession {
     }
 
     ChunkCipher responseChunks() {
-        return new ChunkCipher(cipher, Arrays.copyOf(sha256(requestKey), 16), Arrays.copyOf(sha256(requestIv), 16));
+        return new ChunkCipher(cipher, responseKey, responseIv);
     }
 
     /** One direction of the chunk stream: the nonce is a 2-byte big-endian chunk counter and bytes 2..12 of the iv. */
@@ -178,23 +180,28 @@ final class VmessSession {
             System.arraycopy(iv, 2, nonce, 2, 10);
         }
 
-        /** @return ciphertext followed by the 16-byte tag */
-        byte[] seal(byte[] plain, int off, int len) throws IOException {
-            return run(Cipher.ENCRYPT_MODE, plain, off, len);
+        /** Seals {@code len} bytes into {@code out} at {@code outOff}: ciphertext, then the 16-byte tag. */
+        void sealInto(byte[] plain, int off, int len, byte[] out, int outOff) throws IOException {
+            run(Cipher.ENCRYPT_MODE, plain, off, len, out, outOff);
         }
 
-        /** @throws IOException if the chunk does not authenticate */
-        byte[] open(byte[] data, int off, int len) throws IOException {
-            return run(Cipher.DECRYPT_MODE, data, off, len);
+        /**
+         * Opens {@code len} bytes (ciphertext and tag) into {@code out}.
+         *
+         * @return the number of plaintext bytes written
+         * @throws IOException if the chunk does not authenticate
+         */
+        int openInto(byte[] data, int off, int len, byte[] out) throws IOException {
+            return run(Cipher.DECRYPT_MODE, data, off, len, out, 0);
         }
 
-        private byte[] run(int mode, byte[] in, int off, int len) throws IOException {
+        private int run(int mode, byte[] in, int off, int len, byte[] out, int outOff) throws IOException {
             nonce[0] = (byte) (counter >> 8);
             nonce[1] = (byte) counter;
             counter = (counter + 1) & 0xFFFF;
             try {
                 cipher.init(mode, key, chacha ? new IvParameterSpec(nonce) : new GCMParameterSpec(TAG * 8, nonce));
-                return cipher.doFinal(in, off, len);
+                return cipher.doFinal(in, off, len, out, outOff);
             } catch (AEADBadTagException e) {
                 throw new IOException("vmess: chunk failed authentication", e);
             } catch (GeneralSecurityException e) {

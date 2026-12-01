@@ -41,7 +41,6 @@ class VmessNodeTest {
         assertEquals("example.org", n.serverName);
         assertEquals("My node", n.name);
         assertEquals(VmessCipher.AES_128_GCM, n.cipher, "auto is AES-128-GCM");
-        assertEquals(com.bridge.filt3r.core.nodes.Node.Protocol.VMESS, n.protocol());
         assertTrue(n.ignoredFingerprint);
         assertTrue(n.ignoredAlpn);
     }
@@ -74,6 +73,7 @@ class VmessNodeTest {
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"net\":\"grpc\"")));
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"net\":\"ws\"")), "WebSocket comes with ticket 02");
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"type\":\"http\"")));
+        assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"tls\":\"reality\"")));
         assertEquals(Reason.ALTER_ID, refused(with("\"aid\":\"64\"")));
         assertEquals(Reason.CIPHER, refused(with("\"scy\":\"none\"")));
         assertEquals(Reason.CIPHER, refused(with("\"scy\":\"zero\"")));

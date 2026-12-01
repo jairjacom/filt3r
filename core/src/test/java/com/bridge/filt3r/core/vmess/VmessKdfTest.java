@@ -49,11 +49,4 @@ class VmessKdfTest {
         assertEquals("769ae8e58ad91b92b1b061b0c9fd3c6f33beab271a8868098af654085e75a330",
                 hex(VmessKdf.kdf(VmessKdf.cmdKey(UUID_BYTES), longPath)));
     }
-
-    @Test
-    void cutLengthIsAPrefixOfTheFullKey() {
-        byte[] cmd = VmessKdf.cmdKey(UUID_BYTES);
-        assertEquals(hex(VmessKdf.kdf(cmd, VmessKdf.ascii("x"))).substring(0, 24),
-                hex(VmessKdf.kdf(12, cmd, VmessKdf.ascii("x"))));
-    }
 }

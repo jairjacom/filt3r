@@ -16,10 +16,10 @@ import com.bridge.filt3r.core.util.Text;
 /**
  * Reads a subscription body into nodes. Accepted: (a) a JSON array of
  * {server, server_port, password, method, plugin, remarks} (Shadowmere), (b) base64 text of
- * newline-separated node links (ss://, trojan://, vless://), (c) plain node link lines, (d) a Clash YAML file
- * (its type: ss, type: trojan and type: vless proxies), (e) a SIP008 online configuration: a JSON object whose
+ * newline-separated node links (ss://, trojan://, vless://, vmess://), (c) plain node link lines, (d) a Clash YAML file
+ * (its type: ss, type: trojan, type: vless and type: vmess proxies), (e) a SIP008 online configuration: a JSON object whose
  * "servers" holds the same entries as (a). Entries we cannot use (plugins, other protocols, other
- * ciphers, refused Trojan or VLESS nodes, malformed) are skipped and counted, never fatal.
+ * ciphers, refused Trojan, VLESS or VMess nodes, malformed) are skipped and counted, never fatal.
  */
 public final class SubscriptionParser {
 

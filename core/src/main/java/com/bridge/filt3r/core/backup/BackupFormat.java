@@ -95,7 +95,7 @@ public final class BackupFormat {
         public final List<Answer> answers = new ArrayList<>();
         public final List<Subscription> subscriptions = new ArrayList<>();
         public final List<String> manualNodes = new ArrayList<>();
-        /** Trojan or VLESS links in the file that their rules refuse (ADR 0007, .scratch/vless/spec.md); they are not in {@link #manualNodes}. */
+        /** Trojan, VLESS or VMess links in the file that their rules refuse (ADR 0007, .scratch/vless/spec.md, .scratch/vmess/spec.md); they are not in {@link #manualNodes}. */
         public int manualNodesSkipped;
 
         public boolean hasSecrets() {

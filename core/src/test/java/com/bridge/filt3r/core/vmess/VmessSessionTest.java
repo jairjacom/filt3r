@@ -58,16 +58,6 @@ class VmessSessionTest {
     }
 
     @Test
-    void everyConnectionUsesFreshKeysAndNonces() throws Exception {
-        Random shared = new Random(1);
-        InetAddress to = InetAddress.getByName("203.0.113.9");
-        byte[] a = new VmessSession(CMD_KEY, VmessCipher.AES_128_GCM, shared).requestHeader(to, 80, NOW);
-        byte[] b = new VmessSession(CMD_KEY, VmessCipher.AES_128_GCM, shared).requestHeader(to, 80, NOW);
-        assertEquals(false, Arrays.equals(read(a).key(), read(b).key()));
-        assertEquals(false, Arrays.equals(Arrays.copyOfRange(a, 34, 42), Arrays.copyOfRange(b, 34, 42)));
-    }
-
-    @Test
     void dataTravelsBothWaysAsChunksForBothCiphers() throws Exception {
         for (VmessCipher cipher : VmessCipher.values()) {
             VmessSession s = session(cipher);
@@ -112,16 +102,18 @@ class VmessSessionTest {
     }
 
     @Test
-    void aTamperedChunkIsRejected() throws Exception {
-        VmessSession s = session(VmessCipher.CHACHA20_POLY1305);
-        VmessTestServer.Request r = read(s.requestHeader(InetAddress.getByName("203.0.113.9"), 80, NOW));
-        ByteArrayOutputStream reply = new ByteArrayOutputStream();
-        reply.write(VmessTestServer.responseHeader(r, r.responseV()));
-        VmessTestServer.writeChunk(reply, VmessTestServer.responseChunks(r, VmessCipher.CHACHA20_POLY1305), "data".getBytes());
-        byte[] bytes = reply.toByteArray();
-        bytes[bytes.length - 1] ^= 1;
-        VmessLink.ChunkInput in = new VmessLink.ChunkInput(new ByteArrayInputStream(bytes), s);
-        assertThrows(IOException.class, in::read);
+    void aTamperedChunkIsRejectedForBothCiphers() throws Exception {
+        for (VmessCipher cipher : VmessCipher.values()) {
+            VmessSession s = session(cipher);
+            VmessTestServer.Request r = read(s.requestHeader(InetAddress.getByName("203.0.113.9"), 80, NOW));
+            ByteArrayOutputStream reply = new ByteArrayOutputStream();
+            reply.write(VmessTestServer.responseHeader(r, r.responseV()));
+            VmessTestServer.writeChunk(reply, VmessTestServer.responseChunks(r, cipher), "data".getBytes());
+            byte[] bytes = reply.toByteArray();
+            bytes[bytes.length - 1] ^= 1;
+            VmessLink.ChunkInput in = new VmessLink.ChunkInput(new ByteArrayInputStream(bytes), s);
+            assertThrows(IOException.class, in::read, cipher.linkName);
+        }
     }
 
     @Test

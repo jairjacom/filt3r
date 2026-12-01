@@ -47,7 +47,7 @@ public final class ImportSkips {
         }
     }
 
-    /** Counts an entry of a protocol we do not support; {@code scheme} is for example "vmess". */
+    /** Counts an entry of a protocol we do not support; {@code scheme} is for example "hysteria2". */
     void countUnsupported(String scheme) {
         if (!unsupported.containsKey(scheme) && unsupported.size() >= MAX_SCHEMES) {
             other++;

@@ -13,11 +13,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.nodes.Node;
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.subscription.MiniJson;
 import com.bridge.filt3r.core.util.IpLiteral;
@@ -32,9 +32,6 @@ import com.bridge.filt3r.core.vmess.VmessRejectedException.Reason;
 public final class VmessNode extends Node {
 
     private static final int MAX_LINK = 4096;
-    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
-    private static final Pattern UUID = Pattern.compile(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     /** The user id in lower case, canonical 8-4-4-4-12 form. */
     public final String uuid;
@@ -115,7 +112,7 @@ public final class VmessNode extends Node {
      * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
      */
     public static VmessNode of(String uuid, String host, int port, Map<String, String> options, String name) {
-        if (uuid == null || !UUID.matcher(uuid).matches() || host == null || host.isEmpty() || port < 1
+        if (!NodeText.isUuid(uuid) || host == null || host.isEmpty() || port < 1
                 || port > 65535) {
             throw new IllegalArgumentException("bad uuid or host, or bad port");
         }
@@ -145,12 +142,11 @@ public final class VmessNode extends Node {
         if (serverName.isEmpty()) {
             serverName = options.getOrDefault("host", "");
         }
-        if (!SERVER_NAME.matcher(serverName).matches() || IpLiteral.parse(serverName) != null) {
+        if (!NodeText.isServerName(serverName)) {
             throw new VmessRejectedException(Reason.NO_SERVER_NAME);
         }
         boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
-        String alpn = options.getOrDefault("alpn", "").replaceAll("[\\[\\]\"' ]", "").toLowerCase(Locale.ROOT);
-        boolean ignoredAlpn = !(alpn.isEmpty() || alpn.equals("null") || alpn.equals("http/1.1"));
+        boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
         return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher,
                 cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
     }
@@ -193,21 +189,17 @@ public final class VmessNode extends Node {
                 ignoredAlpn);
     }
 
-    /** The 16 raw bytes of the uuid. */
-    byte[] uuidBytes() {
-        String hex = uuid.replace("-", "");
-        byte[] out = new byte[16];
-        for (int i = 0; i < 16; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-        }
-        return out;
-    }
-
-    /** Anything but TCP under TLS: another network (WebSocket is not built yet), or an HTTP camouflage header. */
+    /**
+     * Anything but TCP under TLS: another network (WebSocket is not built yet), an HTTP camouflage header, or a
+     * security layer that is neither none nor TLS (Reality, XTLS).
+     */
     private static boolean usesOtherTransport(Map<String, String> options) {
         String net = options.getOrDefault("net", "").toLowerCase(Locale.ROOT);
+        String tls = options.getOrDefault("tls", "").toLowerCase(Locale.ROOT);
         return !(net.isEmpty() || net.equals("tcp") || net.equals("raw"))
-                || isSetAndNot(options.get("headertype"), "none");
+                || isSetAndNot(options.get("headertype"), "none")
+                || !(tls.isEmpty() || tls.equals("none") || tls.equals("tls") || tls.equals("true")
+                        || tls.equals("false"));
     }
 
     private static String decodeBase64(String text) {

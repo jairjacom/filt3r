@@ -98,11 +98,14 @@ final class VmessTestServer {
     static byte[] readChunk(InputStream in, VmessSession.ChunkCipher cipher) throws IOException {
         byte[] length = in.readNBytes(2);
         int size = ((length[0] & 0xFF) << 8) | (length[1] & 0xFF);
-        return cipher.open(in.readNBytes(size), 0, size);
+        byte[] out = new byte[size - 16];
+        cipher.openInto(in.readNBytes(size), 0, size, out);
+        return out;
     }
 
     static void writeChunk(OutputStream out, VmessSession.ChunkCipher cipher, byte[] data) throws IOException {
-        byte[] sealed = cipher.seal(data, 0, data.length);
+        byte[] sealed = new byte[data.length + 16];
+        cipher.sealInto(data, 0, data.length, sealed, 0);
         out.write(new byte[] {(byte) (sealed.length >> 8), (byte) sealed.length});
         out.write(sealed);
     }

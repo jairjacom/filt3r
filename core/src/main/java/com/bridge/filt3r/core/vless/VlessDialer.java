@@ -12,6 +12,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.http.LinkSocket;
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
 
@@ -47,7 +48,7 @@ public final class VlessDialer implements Dialer {
      *                   this constructor is not public: nothing outside the package can turn the check off)
      */
     VlessDialer(VlessNode node, Dialer transport, SSLSocketFactory tlsFactory) throws IOException {
-        this.uuid = node.uuidBytes();
+        this.uuid = NodeText.uuidBytes(node.uuid);
         this.serverName = node.serverName;
         this.serverAddress = node.address();
         this.serverPort = node.port;

@@ -14,12 +14,15 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.http.LinkSocket;
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
 
 /**
  * Reaches destinations through one VMess AEAD server: TLS to the server (certificate checked against the node's
  * server name), then the VMess request, then the data as chunks. TCP only, no Mux, legacy authentication not built.
+ * The request asks for the standard chunk stream and nothing else (no metadata masking, no padding, no authenticated
+ * length), which every VMess AEAD server accepts.
  * Wire format: https://www.v2fly.org/en_US/developer/protocols/vmess.html (see {@link VmessSession}). The server
  * rejects a request whose clock is more than 90 seconds off, which shows up as a failed node test.
  */
@@ -46,7 +49,7 @@ public final class VmessDialer implements Dialer {
 
     VmessDialer(VmessNode node, Dialer transport, SSLSocketFactory tlsFactory, Random random,
             LongSupplier epochSeconds) throws IOException {
-        this.cmdKey = VmessKdf.cmdKey(node.uuidBytes());
+        this.cmdKey = VmessKdf.cmdKey(NodeText.uuidBytes(node.uuid));
         this.cipher = node.cipher;
         this.serverName = node.serverName;
         this.serverAddress = node.address();

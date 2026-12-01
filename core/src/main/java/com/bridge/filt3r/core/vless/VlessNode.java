@@ -31,9 +31,7 @@ import com.bridge.filt3r.core.vless.VlessRejectedException.Reason;
 public final class VlessNode extends Node {
 
     private static final int MAX_LINK = 2048;
-    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
-    private static final Pattern UUID = Pattern.compile(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
     /** The path goes into the request line and the host into a header: no space, control or non-ASCII character. */
     private static final Pattern WS_PATH = Pattern.compile("/[!-~]*");
     private static final Pattern WS_HOST = Pattern.compile("[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?");
@@ -116,7 +114,7 @@ public final class VlessNode extends Node {
      * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
      */
     public static VlessNode of(String uuid, String host, int port, Map<String, String> query, String name) {
-        if (uuid == null || !UUID.matcher(uuid).matches() || host == null || host.isEmpty() || port < 1
+        if (!NodeText.isUuid(uuid) || host == null || host.isEmpty() || port < 1
                 || port > 65535) {
             throw new IllegalArgumentException("bad uuid or host, or bad port");
         }
@@ -150,7 +148,7 @@ public final class VlessNode extends Node {
         if (serverName.isEmpty()) {
             serverName = query.getOrDefault("host", "");
         }
-        if (!SERVER_NAME.matcher(serverName).matches() || IpLiteral.parse(serverName) != null) {
+        if (!NodeText.isServerName(serverName)) {
             throw new VlessRejectedException(Reason.NO_SERVER_NAME);
         }
         String net = network(query);
@@ -170,8 +168,7 @@ public final class VlessNode extends Node {
             }
         }
         boolean ignoredFingerprint = !query.getOrDefault("fp", "").isEmpty();
-        String alpn = query.getOrDefault("alpn", "").replaceAll("[\\[\\]\"' ]", "").toLowerCase(Locale.ROOT);
-        boolean ignoredAlpn = !alpn.isEmpty() && !alpn.equals("http/1.1");
+        boolean ignoredAlpn = NodeText.namesUnusedAlpn(query.getOrDefault("alpn", ""));
         return new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
                 cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
     }
@@ -206,16 +203,6 @@ public final class VlessNode extends Node {
     public Node withName(String newName) {
         return new VlessNode(uuid, host, port, serverName, webSocket, wsHost, wsPath, cleanName(newName),
                 ignoredFingerprint, ignoredAlpn);
-    }
-
-    /** The 16 raw bytes of the uuid, as sent in the request header. */
-    byte[] uuidBytes() {
-        String hex = uuid.replace("-", "");
-        byte[] out = new byte[16];
-        for (int i = 0; i < 16; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-        }
-        return out;
     }
 
     /** The network of a link ("type") or of a Clash proxy ("network"); empty means tcp. */
