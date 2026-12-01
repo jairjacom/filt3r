@@ -1,4 +1,4 @@
-package com.bridge.filt3r.core.vless;
+package com.bridge.filt3r.core.http;
 
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * handled here (ping is answered with pong, close ends the stream). No extensions, no sub-protocols, no
  * text conversion. Reading and writing may run on different threads; writes are serialised.
  */
-final class WebSocketConnection {
+public final class WebSocketConnection {
 
     private static final String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final int MAX_RESPONSE_HEAD = 8192;
@@ -58,7 +58,7 @@ final class WebSocketConnection {
      * @param path the request target, starting with '/'; the caller has checked it holds only printable ASCII
      * @throws IOException if the server does not accept the upgrade
      */
-    static WebSocketConnection open(InputStream source, OutputStream sink, String host, String path)
+    public static WebSocketConnection open(InputStream source, OutputStream sink, String host, String path)
             throws IOException {
         byte[] keyBytes = new byte[16];
         RANDOM.nextBytes(keyBytes);
@@ -120,12 +120,12 @@ final class WebSocketConnection {
     }
 
     /** The data bytes of the server's frames. */
-    InputStream in() {
+    public InputStream in() {
         return reader;
     }
 
     /** Bytes written here become masked binary frames. */
-    OutputStream out() {
+    public OutputStream out() {
         return writer;
     }
 

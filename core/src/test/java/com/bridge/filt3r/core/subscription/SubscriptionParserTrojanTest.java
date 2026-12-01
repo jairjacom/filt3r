@@ -25,7 +25,7 @@ class SubscriptionParserTrojanTest {
             TROJAN,
             "hysteria2://id@203.0.113.3:443?security=tls#v",
             "hysteria2://id@203.0.113.4:443?security=tls#v2",
-            "vmess://eyJhZGQiOiJ4In0=",
+            "tuic://eyJhZGQiOiJ4In0=",
             "trojan://pw@203.0.113.5:443?sni=a.example.org&allowInsecure=1",
             "trojan://pw@node.example.org:443?sni=a.example.org",
             "trojan://pw@203.0.113.6:443",
@@ -36,7 +36,7 @@ class SubscriptionParserTrojanTest {
         assertEquals(2, r.nodes.size());
         assertTrue(r.nodes.get(0) instanceof ShadowsocksNode);
         assertTrue(r.nodes.get(1) instanceof TrojanNode);
-        assertEquals(Map.of("hysteria2", 2, "vmess", 1), r.skips.unsupported());
+        assertEquals(Map.of("hysteria2", 2, "tuic", 1), r.skips.unsupported());
         assertEquals(Map.of(Reason.INSECURE_CERTIFICATE, 1, Reason.HOST_NAME, 1, Reason.NO_SERVER_NAME, 1,
                 Reason.OTHER_TRANSPORT, 1), r.skips.refused());
         assertEquals(1, r.skips.other()); // the line that is no link at all
@@ -63,9 +63,9 @@ class SubscriptionParserTrojanTest {
 
     @Test
     void aListWithNoUsableEntryIsNotAnErrorWhenOtherEntriesExist() {
-        SubscriptionParser.Result r = SubscriptionParser.parse("hysteria2://id@203.0.113.3:443\nvmess://abc");
+        SubscriptionParser.Result r = SubscriptionParser.parse("hysteria2://id@203.0.113.3:443\ntuic://abc");
         assertTrue(r.nodes.isEmpty());
-        assertEquals(Map.of("hysteria2", 1, "vmess", 1), r.skips.unsupported());
+        assertEquals(Map.of("hysteria2", 1, "tuic", 1), r.skips.unsupported());
     }
 
     @Test

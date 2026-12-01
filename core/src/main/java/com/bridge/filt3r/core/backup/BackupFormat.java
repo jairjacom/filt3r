@@ -7,6 +7,7 @@ import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.subscription.MiniJson;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 
 import java.util.ArrayList;
@@ -94,7 +95,7 @@ public final class BackupFormat {
         public final List<Answer> answers = new ArrayList<>();
         public final List<Subscription> subscriptions = new ArrayList<>();
         public final List<String> manualNodes = new ArrayList<>();
-        /** Trojan or VLESS links in the file that their rules refuse (ADR 0007, .scratch/vless/spec.md); they are not in {@link #manualNodes}. */
+        /** Trojan, VLESS or VMess links in the file that their rules refuse (ADR 0007, .scratch/vless/spec.md, .scratch/vmess/spec.md); they are not in {@link #manualNodes}. */
         public int manualNodesSkipped;
 
         public boolean hasSecrets() {
@@ -256,13 +257,13 @@ public final class BackupFormat {
         }
         if (root.get("manual_nodes") != null) {
             for (Object o : asList(root.get("manual_nodes"), "manual_nodes", MAX_NODES)) {
-                String uri = asString(o, "manual_nodes", MAX_URL);
+                String uri = asString(o, "manual_nodes", NodeUri.MAX_LINK);
                 try {
                     if (IpLiteral.parse(NodeUri.parse(uri).host) == null) {
                         throw new IllegalArgumentException("manual_nodes");
                     }
-                } catch (TrojanRejectedException | VlessRejectedException e) {
-                    b.manualNodesSkipped++; // a Trojan or VLESS node the rules refuse; the rest of the file still restores
+                } catch (TrojanRejectedException | VlessRejectedException | VmessRejectedException e) {
+                    b.manualNodesSkipped++; // a Trojan, VLESS or VMess node the rules refuse; the rest of the file still restores
                     continue;
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException("manual_nodes");

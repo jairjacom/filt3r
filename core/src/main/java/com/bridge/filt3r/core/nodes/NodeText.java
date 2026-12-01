@@ -5,6 +5,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+
+import com.bridge.filt3r.core.util.IpLiteral;
 
 /** The link text rules every node protocol shares: {@code host:port}, percent-encoding. */
 public final class NodeText {
@@ -88,6 +91,48 @@ public final class NodeText {
     /** True for "1" or "true". */
     public static boolean isTrue(String value) {
         return "1".equals(value) || "true".equalsIgnoreCase(value);
+    }
+
+    /** True when the options ask to skip the certificate check: allowinsecure, insecure or skip-cert-verify is "1" or "true". */
+    public static boolean skipsCertificateCheck(Map<String, String> options) {
+        return isTrue(options.get("allowinsecure")) || isTrue(options.get("insecure"))
+                || isTrue(options.get("skip-cert-verify"));
+    }
+
+    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
+    private static final Pattern UUID = Pattern.compile(
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    /**
+     * True when the text can be the name a certificate is checked against: a host name made of letters, digits,
+     * dots and dashes, and not an IP address (an IP is not a name to verify).
+     */
+    public static boolean isServerName(String text) {
+        return SERVER_NAME.matcher(text).matches() && IpLiteral.parse(text) == null;
+    }
+
+    /** True for a user id in the canonical 8-4-4-4-12 form. */
+    public static boolean isUuid(String text) {
+        return text != null && UUID.matcher(text).matches();
+    }
+
+    /** The 16 raw bytes of a canonical user id (call {@link #isUuid} first). */
+    public static byte[] uuidBytes(String uuid) {
+        String hex = uuid.replace("-", "");
+        byte[] out = new byte[16];
+        for (int i = 0; i < 16; i++) {
+            out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        }
+        return out;
+    }
+
+    /**
+     * True when an alpn option names protocols other than http/1.1, which we never offer. Empty and the text
+     * "null" (some generators write it) mean no ALPN was asked for.
+     */
+    public static boolean namesUnusedAlpn(String alpn) {
+        String a = alpn.replaceAll("[\\[\\]\"' ]", "").toLowerCase(Locale.ROOT);
+        return !(a.isEmpty() || a.equals("null") || a.equals("http/1.1"));
     }
 
     /** Display text comes from outside: drop control and bidi/format characters and cap the length. */

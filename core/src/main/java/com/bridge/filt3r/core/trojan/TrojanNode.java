@@ -4,13 +4,12 @@ import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
-import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocketFactory;
 
@@ -29,7 +28,6 @@ import com.bridge.filt3r.core.util.Text;
 public final class TrojanNode extends Node {
 
     private static final int MAX_LINK = 2048;
-    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
 
     public final String password;
     /** The name the certificate is checked against, and sent as SNI. */
@@ -109,7 +107,7 @@ public final class TrojanNode extends Node {
         if (serverName.isEmpty()) {
             serverName = query.getOrDefault("peer", "");
         }
-        if (!SERVER_NAME.matcher(serverName).matches() || IpLiteral.parse(serverName) != null) {
+        if (!NodeText.isServerName(serverName)) {
             throw new TrojanRejectedException(Reason.NO_SERVER_NAME);
         }
         return new TrojanNode(password, host, port, serverName, cleanName(name == null ? "" : name));
@@ -145,9 +143,5 @@ public final class TrojanNode extends Node {
         return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("network"), "tcp")
                 || isSetAndNot(q.get("security"), "tls") || isSetAndNot(q.get("headertype"), "none")
                 || !q.getOrDefault("flow", "").isEmpty() || !q.getOrDefault("plugin", "").isEmpty();
-    }
-
-    private static boolean skipsCertificateCheck(Map<String, String> q) {
-        return isTrue(q.get("allowinsecure")) || isTrue(q.get("insecure")) || isTrue(q.get("skip-cert-verify"));
     }
 }

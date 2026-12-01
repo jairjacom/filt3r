@@ -8,11 +8,16 @@ import com.bridge.filt3r.core.trojan.TrojanNode;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.vless.VlessNode;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessNode;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 
 /** Reads one node link and picks the node kind by its scheme. */
 public final class NodeUri {
 
     private static final Pattern SCHEME = Pattern.compile("[a-z][a-z0-9+.-]{0,15}");
+
+    /** The longest node link any protocol accepts; the backup reader allows the same length, so a node that was accepted can be restored. */
+    public static final int MAX_LINK = 4096;
 
     private NodeUri() {
     }
@@ -21,6 +26,7 @@ public final class NodeUri {
      * @throws UnsupportedSchemeException if the link has a well-formed scheme naming a protocol we do not support
      * @throws TrojanRejectedException    if a trojan:// link is well formed but not usable (ADR 0007)
      * @throws VlessRejectedException     if a vless:// link is well formed but not usable
+     * @throws VmessRejectedException     if a vmess:// link is well formed but not usable
      * @throws IllegalArgumentException   if the text has no well-formed scheme, or the link is malformed
      */
     public static Node parse(String uri) {
@@ -38,6 +44,9 @@ public final class NodeUri {
         }
         if (scheme.equals("vless")) {
             return VlessNode.parse(s);
+        }
+        if (scheme.equals("vmess")) {
+            return VmessNode.parse(s);
         }
         throw new UnsupportedSchemeException(scheme);
     }

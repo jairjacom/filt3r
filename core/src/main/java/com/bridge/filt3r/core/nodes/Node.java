@@ -14,7 +14,7 @@ import com.bridge.filt3r.core.util.IpLiteral;
 public abstract class Node {
 
     /** The protocols a node can speak. The screen maps each to its own label text. */
-    public enum Protocol { SHADOWSOCKS, TROJAN, VLESS }
+    public enum Protocol { SHADOWSOCKS, TROJAN, VLESS, VMESS }
 
     public final String host;
     public final int port;

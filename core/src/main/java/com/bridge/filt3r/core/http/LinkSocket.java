@@ -5,8 +5,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.security.cert.CertificateException;
 
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -37,6 +40,42 @@ public final class LinkSocket extends Socket {
         parameters.setEndpointIdentificationAlgorithm("HTTPS");
         tls.setSSLParameters(parameters);
         return tls;
+    }
+
+    /**
+     * {@link #secure} plus the handshake, for a node's dialer. A server certificate that fails the check
+     * throws {@link NodeCertificateException}; any other handshake failure stays a plain IOException. The
+     * caller closes this socket on failure.
+     */
+    public SSLSocket startTls(SSLSocketFactory factory, String serverName, int serverPort) throws IOException {
+        SSLSocket tls = secure(factory, serverName, serverPort);
+        try {
+            tls.startHandshake();
+        } catch (SSLHandshakeException | SSLPeerUnverifiedException e) {
+            if (e instanceof SSLPeerUnverifiedException || failedOnCertificate(e)) {
+                throw new NodeCertificateException(e);
+            }
+            throw e;
+        }
+        return tls;
+    }
+
+    private static boolean failedOnCertificate(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof CertificateException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** For a failing connect: closes without hiding the error that is already being thrown. */
+    public void closeQuietly() {
+        try {
+            close();
+        } catch (IOException ignored) {
+            // already failing
+        }
     }
 
     @Override

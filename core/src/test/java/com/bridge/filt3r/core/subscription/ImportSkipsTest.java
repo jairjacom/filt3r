@@ -25,10 +25,10 @@ class ImportSkipsTest {
     @Test
     void countsComeBackAsSaved() {
         SubscriptionParser.Result r = SubscriptionParser.parse(String.join("\n",
-                "hysteria2://id@203.0.113.3:443", "hysteria2://id@203.0.113.4:443", "vmess://abc",
+                "hysteria2://id@203.0.113.3:443", "hysteria2://id@203.0.113.4:443", "tuic://abc",
                 "trojan://pw@203.0.113.5:443?sni=a.example.org&allowInsecure=1", "garbage://", "no link"));
         ImportSkips back = ImportSkips.decode(r.skips.encode());
-        assertEquals(Map.of("hysteria2", 2, "vmess", 1, "garbage", 1), back.unsupported());
+        assertEquals(Map.of("hysteria2", 2, "tuic", 1, "garbage", 1), back.unsupported());
         assertEquals(Map.of(Reason.INSECURE_CERTIFICATE, 1), back.refused());
         assertEquals(1, back.other());
     }
@@ -37,6 +37,13 @@ class ImportSkipsTest {
     void textThatIsNotOursIsIgnored() {
         ImportSkips back = ImportSkips.decode("u=VLESS!:2,x;r=NOPE:3,HOST_NAME:-4;o=many;zzz");
         assertEquals(0, back.total());
+    }
+
+    @Test
+    void aCacheLineFromBeforeVmessDoesNotCallVmessUnsupported() {
+        ImportSkips back = ImportSkips.decode("u=vmess:7,hysteria2:2;r=;o=1");
+        assertEquals(Map.of("hysteria2", 2), back.unsupported());
+        assertEquals(3, back.total());
     }
 
     @Test

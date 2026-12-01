@@ -1,4 +1,4 @@
-package com.bridge.filt3r.core.vless;
+package com.bridge.filt3r.core.http;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;

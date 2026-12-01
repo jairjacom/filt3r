@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
 import com.bridge.filt3r.core.socks.SocketLink;
@@ -199,7 +200,7 @@ class TrojanDialerTest {
         Dialer dialer = new TrojanDialer(node(tlsServer.getLocalPort(), "trojan.test"), loopbackTransport(),
                 platformDefault());
 
-        assertThrows(TrojanCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
+        assertThrows(NodeCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
     }
 
     @Test
@@ -208,7 +209,7 @@ class TrojanDialerTest {
         Dialer dialer = new TrojanDialer(node(tlsServer.getLocalPort(), "other.test"), loopbackTransport(),
                 trustingTestCertificate());
 
-        assertThrows(TrojanCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
+        assertThrows(NodeCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
     }
 
     @Test
@@ -228,6 +229,6 @@ class TrojanDialerTest {
 
         IOException e = assertThrows(IOException.class,
                 () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
-        assertFalse(e instanceof TrojanCertificateException);
+        assertFalse(e instanceof NodeCertificateException);
     }
 }

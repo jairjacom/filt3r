@@ -4,19 +4,19 @@ import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
-import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
+import com.bridge.filt3r.core.nodes.WebSocketOptions;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.bridge.filt3r.core.util.Text;
@@ -31,12 +31,6 @@ import com.bridge.filt3r.core.vless.VlessRejectedException.Reason;
 public final class VlessNode extends Node {
 
     private static final int MAX_LINK = 2048;
-    private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
-    private static final Pattern UUID = Pattern.compile(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-    /** The path goes into the request line and the host into a header: no space, control or non-ASCII character. */
-    private static final Pattern WS_PATH = Pattern.compile("/[!-~]*");
-    private static final Pattern WS_HOST = Pattern.compile("[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?");
 
     /** The user id in lower case, canonical 8-4-4-4-12 form. */
     public final String uuid;
@@ -116,7 +110,7 @@ public final class VlessNode extends Node {
      * @throws IllegalArgumentException if the uuid, host or port is missing or invalid
      */
     public static VlessNode of(String uuid, String host, int port, Map<String, String> query, String name) {
-        if (uuid == null || !UUID.matcher(uuid).matches() || host == null || host.isEmpty() || port < 1
+        if (!NodeText.isUuid(uuid) || host == null || host.isEmpty() || port < 1
                 || port > 65535) {
             throw new IllegalArgumentException("bad uuid or host, or bad port");
         }
@@ -133,11 +127,10 @@ public final class VlessNode extends Node {
         if (isSetAndNot(query.get("encryption"), "none")) {
             throw new VlessRejectedException(Reason.ENCRYPTION);
         }
-        if (asksForEarlyData(query, query.getOrDefault("path", ""))) {
+        if (WebSocketOptions.asksForEarlyData(query, query.getOrDefault("path", ""))) {
             throw new VlessRejectedException(Reason.EARLY_DATA);
         }
-        if (isTrue(query.get("allowinsecure")) || isTrue(query.get("insecure"))
-                || isTrue(query.get("skip-cert-verify"))) {
+        if (skipsCertificateCheck(query)) {
             throw new VlessRejectedException(Reason.INSECURE_CERTIFICATE);
         }
         if (IpLiteral.parse(host) == null) {
@@ -150,7 +143,7 @@ public final class VlessNode extends Node {
         if (serverName.isEmpty()) {
             serverName = query.getOrDefault("host", "");
         }
-        if (!SERVER_NAME.matcher(serverName).matches() || IpLiteral.parse(serverName) != null) {
+        if (!NodeText.isServerName(serverName)) {
             throw new VlessRejectedException(Reason.NO_SERVER_NAME);
         }
         String net = network(query);
@@ -158,20 +151,11 @@ public final class VlessNode extends Node {
         String wsHost = "";
         String wsPath = "";
         if (webSocket) {
-            wsHost = query.getOrDefault("host", "");
-            wsPath = query.getOrDefault("path", "");
-            if (wsPath.isEmpty()) {
-                wsPath = "/";
-            } else if (!wsPath.startsWith("/")) {
-                wsPath = "/" + wsPath;
-            }
-            if (!WS_PATH.matcher(wsPath).matches() || !(wsHost.isEmpty() || WS_HOST.matcher(wsHost).matches())) {
-                throw new IllegalArgumentException("bad websocket path or host");
-            }
+            wsHost = WebSocketOptions.host(query.getOrDefault("host", ""));
+            wsPath = WebSocketOptions.path(query.getOrDefault("path", ""));
         }
         boolean ignoredFingerprint = !query.getOrDefault("fp", "").isEmpty();
-        String alpn = query.getOrDefault("alpn", "").replaceAll("[\\[\\]\"' ]", "").toLowerCase(Locale.ROOT);
-        boolean ignoredAlpn = !alpn.isEmpty() && !alpn.equals("http/1.1");
+        boolean ignoredAlpn = NodeText.namesUnusedAlpn(query.getOrDefault("alpn", ""));
         return new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
                 cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
     }
@@ -208,16 +192,6 @@ public final class VlessNode extends Node {
                 ignoredFingerprint, ignoredAlpn);
     }
 
-    /** The 16 raw bytes of the uuid, as sent in the request header. */
-    byte[] uuidBytes() {
-        String hex = uuid.replace("-", "");
-        byte[] out = new byte[16];
-        for (int i = 0; i < 16; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-        }
-        return out;
-    }
-
     /** The network of a link ("type") or of a Clash proxy ("network"); empty means tcp. */
     private static String network(Map<String, String> q) {
         String type = q.getOrDefault("type", "");
@@ -231,20 +205,5 @@ public final class VlessNode extends Node {
                 || isSetAndNot(q.get("headertype"), "none")
                 || !q.getOrDefault("plugin", "").isEmpty()
                 || !(security.isEmpty() || security.equals("none") || security.equals("tls"));
-    }
-
-    /** WebSocket early data (a path with ed=N, or max-early-data): the data would ride in a header we do not build. */
-    private static boolean asksForEarlyData(Map<String, String> q, String path) {
-        Map<String, String> inPath = new HashMap<>();
-        int question = path.indexOf('?');
-        if (question >= 0) {
-            readQuery(path.substring(question + 1), inPath);
-        }
-        for (String value : new String[] {q.get("ed"), q.get("max-early-data"), inPath.get("ed")}) {
-            if (value != null && !value.isEmpty() && !value.equals("0")) {
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -35,6 +35,7 @@ import com.bridge.filt3r.core.nodes.NodeInfo;
 import com.bridge.filt3r.core.nodes.NodeLocation;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.vless.VlessNode;
+import com.bridge.filt3r.core.vmess.VmessNode;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
@@ -844,6 +845,9 @@ public class NodesPanel extends LinearLayout {
             case VLESS:
                 return context.getString(((VlessNode) node).webSocket
                         ? R.string.nodes_protocol_vless_ws : R.string.nodes_protocol_vless);
+            case VMESS:
+                return context.getString(((VmessNode) node).webSocket
+                        ? R.string.nodes_protocol_vmess_ws : R.string.nodes_protocol_vmess);
             default:
                 throw new IllegalStateException("no label for " + node.protocol());
         }
@@ -856,6 +860,9 @@ public class NodesPanel extends LinearLayout {
         }
         if (node instanceof VlessNode && ((VlessNode) node).webSocket) {
             return context.getString(R.string.nodes_said_protocol_vless_ws);
+        }
+        if (node instanceof VmessNode && ((VmessNode) node).webSocket) {
+            return context.getString(R.string.nodes_said_protocol_vmess_ws);
         }
         return protocolLabel(context, node);
     }

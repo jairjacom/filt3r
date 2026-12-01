@@ -14,10 +14,11 @@ import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
 import com.bridge.filt3r.core.vless.VlessNode;
+import com.bridge.filt3r.core.vmess.VmessNode;
 
 /**
- * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss}, {@code type: trojan}
- * and {@code type: vless} entries. Not a YAML parser: it handles the two shapes Clash
+ * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss}, {@code type: trojan},
+ * {@code type: vless} and {@code type: vmess} entries. Not a YAML parser: it handles the two shapes Clash
  * files use for a proxy, a block ("- name: x" followed by indented keys) and a flow map
  * ("- {name: x, server: y}"). Everything else (other proxy types, entries with a plugin, the
  * rest of the file) is skipped; skipped proxies are counted.
@@ -108,6 +109,10 @@ final class ClashParser {
                 return VlessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
                         vlessOptions(m), m.get("name"));
             }
+            if ("vmess".equals(type)) {
+                return VmessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
+                        vmessOptions(m), m.get("name"));
+            }
         } catch (IllegalArgumentException e) {
             skips.record(e);
             return null;
@@ -124,7 +129,8 @@ final class ClashParser {
         return null;
     }
 
-    private static final String[] TROJAN_OTHER_TRANSPORT = {"reality-opts", "ss-opts", "shadow-tls-opts", "restls-opts", "jls-opts"};
+    /** Clash keys whose presence means the proxy is wrapped in something other than plain TLS over TCP. */
+    private static final String[] OTHER_TRANSPORT_KEYS = {"reality-opts", "ss-opts", "shadow-tls-opts", "restls-opts", "jls-opts"};
 
     /** A Clash trojan proxy's fields under the option names of a trojan:// link, which TrojanNode checks. */
     private static Map<String, String> trojanOptions(Map<String, String> m) {
@@ -137,11 +143,44 @@ final class ClashParser {
         if (!q.containsKey("sni") && m.containsKey("servername")) {
             q.put("sni", m.get("servername"));
         }
-        for (String key : TROJAN_OTHER_TRANSPORT) {
+        for (String key : OTHER_TRANSPORT_KEYS) {
             if (m.containsKey(key)) {
                 q.put("plugin", key); // Reality, Shadowsocks or TLS-in-TLS wrapping: not plain TLS over TCP
             }
         }
+        return q;
+    }
+
+    /** A Clash vmess proxy's fields under the option names VmessNode checks. */
+    private static Map<String, String> vmessOptions(Map<String, String> m) {
+        Map<String, String> q = new HashMap<>();
+        for (String key : new String[] {"tls", "skip-cert-verify", "alpn", "sni"}) {
+            if (m.containsKey(key)) {
+                q.put(key, m.get(key));
+            }
+        }
+        if (m.containsKey("network")) {
+            q.put("net", m.get("network"));
+        }
+        if (m.containsKey("cipher")) {
+            q.put("scy", m.get("cipher"));
+        }
+        String alterId = m.containsKey("alterId") ? m.get("alterId") : m.get("alterid");
+        if (alterId != null) {
+            q.put("aid", alterId);
+        }
+        if (!q.containsKey("sni") && m.containsKey("servername")) {
+            q.put("sni", m.get("servername"));
+        }
+        if (m.containsKey("client-fingerprint")) {
+            q.put("fp", m.get("client-fingerprint"));
+        }
+        for (String key : OTHER_TRANSPORT_KEYS) {
+            if (m.containsKey(key)) {
+                q.put("net", key); // not plain TLS over TCP
+            }
+        }
+        putWebSocketOptions(q, m, "net");
         return q;
     }
 
@@ -164,18 +203,32 @@ final class ClashParser {
         } else if ("true".equalsIgnoreCase(m.get("tls"))) {
             q.put("security", "tls");
         }
-        for (String key : TROJAN_OTHER_TRANSPORT) {
+        for (String key : OTHER_TRANSPORT_KEYS) {
             if (m.containsKey(key) && !key.equals("reality-opts")) {
                 q.put("plugin", key);
             }
         }
+        putWebSocketOptions(q, m, "network");
+        return q;
+    }
+
+    /**
+     * Path, Host and early data of a ws-opts map (a flow map, or the joined lines of a block); only when the network
+     * is ws. A ws-opts with v2ray-http-upgrade: true is HTTPUpgrade, not WebSocket: it goes under {@code networkKey}
+     * as another network, so the node is refused.
+     */
+    private static void putWebSocketOptions(Map<String, String> q, Map<String, String> m, String networkKey) {
         if ("ws".equalsIgnoreCase(m.get("network"))) {
             String opts = m.getOrDefault("ws-opts", "") + "," + m.getOrDefault(NESTED, "");
             putIfFound(q, "path", opts, "path");
             putIfFound(q, "host", opts, "host");
             putIfFound(q, "max-early-data", opts, "max-early-data");
+            Map<String, String> upgrade = new HashMap<>();
+            putIfFound(upgrade, "v", opts, "v2ray-http-upgrade");
+            if ("true".equalsIgnoreCase(upgrade.get("v"))) {
+                q.put(networkKey, "httpupgrade");
+            }
         }
-        return q;
     }
 
     /** The value of {@code key: value} inside a ws-opts text (a flow map, or the joined lines of a block). */
