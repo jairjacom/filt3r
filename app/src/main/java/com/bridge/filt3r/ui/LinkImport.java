@@ -12,6 +12,8 @@ import com.bridge.filt3r.core.trojan.TrojanNode;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.vless.VlessNode;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessNode;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -26,7 +28,7 @@ public final class LinkImport {
     }
 
     /**
-     * The first ss:// link in the text, else the first trojan:// one, else the first vless:// one, else the first https:// one, else
+     * The first ss:// link in the text, else the first trojan:// one, else the first vless:// one, else the first vmess:// one, else the first https:// one, else
      * null. A node link wins because a chat post often has a channel link before it. Quotes, brackets and
      * sentence punctuation around the link are cut off.
      */
@@ -41,6 +43,9 @@ public final class LinkImport {
         }
         if (link == null) {
             link = linkAfter(s, "vless://");
+        }
+        if (link == null) {
+            link = linkAfter(s, "vmess://");
         }
         return link != null ? link : linkAfter(s, "https://");
     }
@@ -86,10 +91,10 @@ public final class LinkImport {
         }
     }
 
-    /** True for a text that starts like a node link we can read (ss://, trojan:// or vless://). */
+    /** True for a text that starts like a node link we can read (ss://, trojan://, vless:// or vmess://). */
     static boolean isNodeLink(String link) {
         return link.regionMatches(true, 0, "ss://", 0, 5) || link.regionMatches(true, 0, "trojan://", 0, 9)
-                || link.regionMatches(true, 0, "vless://", 0, 8);
+                || link.regionMatches(true, 0, "vless://", 0, 8) || link.regionMatches(true, 0, "vmess://", 0, 8);
     }
 
     /** Checks a node link and asks before adding it. */
@@ -102,6 +107,9 @@ public final class LinkImport {
             Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
             return;
         } catch (VlessRejectedException e) {
+            Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
+            return;
+        } catch (VmessRejectedException e) {
             Messages.show(anchor, context.getString(ImportSkipText.refusal(e.reason())));
             return;
         } catch (IllegalArgumentException e) {
@@ -119,6 +127,9 @@ public final class LinkImport {
         } else if (node instanceof VlessNode) {
             message = context.getString(R.string.nodes_add_message_vless, node.host, node.port,
                     ((VlessNode) node).serverName);
+        } else if (node instanceof VmessNode) {
+            message = context.getString(R.string.nodes_add_message_vmess, node.host, node.port,
+                    ((VmessNode) node).serverName);
         } else if (node instanceof ShadowsocksNode) {
             message = context.getString(R.string.nodes_add_message, node.host, node.port,
                     ((ShadowsocksNode) node).suite.methodName);

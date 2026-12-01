@@ -25,10 +25,10 @@ class ImportSkipsTest {
     @Test
     void countsComeBackAsSaved() {
         SubscriptionParser.Result r = SubscriptionParser.parse(String.join("\n",
-                "hysteria2://id@203.0.113.3:443", "hysteria2://id@203.0.113.4:443", "vmess://abc",
+                "hysteria2://id@203.0.113.3:443", "hysteria2://id@203.0.113.4:443", "tuic://abc",
                 "trojan://pw@203.0.113.5:443?sni=a.example.org&allowInsecure=1", "garbage://", "no link"));
         ImportSkips back = ImportSkips.decode(r.skips.encode());
-        assertEquals(Map.of("hysteria2", 2, "vmess", 1, "garbage", 1), back.unsupported());
+        assertEquals(Map.of("hysteria2", 2, "tuic", 1, "garbage", 1), back.unsupported());
         assertEquals(Map.of(Reason.INSECURE_CERTIFICATE, 1), back.refused());
         assertEquals(1, back.other());
     }

@@ -844,6 +844,8 @@ public class NodesPanel extends LinearLayout {
             case VLESS:
                 return context.getString(((VlessNode) node).webSocket
                         ? R.string.nodes_protocol_vless_ws : R.string.nodes_protocol_vless);
+            case VMESS:
+                return context.getString(R.string.nodes_protocol_vmess);
             default:
                 throw new IllegalStateException("no label for " + node.protocol());
         }

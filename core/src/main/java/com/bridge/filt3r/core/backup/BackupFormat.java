@@ -7,6 +7,7 @@ import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.subscription.MiniJson;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 import com.bridge.filt3r.core.util.IpLiteral;
 
 import java.util.ArrayList;
@@ -261,8 +262,8 @@ public final class BackupFormat {
                     if (IpLiteral.parse(NodeUri.parse(uri).host) == null) {
                         throw new IllegalArgumentException("manual_nodes");
                     }
-                } catch (TrojanRejectedException | VlessRejectedException e) {
-                    b.manualNodesSkipped++; // a Trojan or VLESS node the rules refuse; the rest of the file still restores
+                } catch (TrojanRejectedException | VlessRejectedException | VmessRejectedException e) {
+                    b.manualNodesSkipped++; // a Trojan, VLESS or VMess node the rules refuse; the rest of the file still restores
                     continue;
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException("manual_nodes");

@@ -277,6 +277,7 @@
     <string name="nodes_protocol_vless">VLESS</string>
     <string name="nodes_protocol_vless_ws">VLESS/WS</string>
     <string name="nodes_said_protocol_vless_ws">VLESS over WebSocket</string>
+    <string name="nodes_protocol_vmess">VMess</string>
     <string name="nodes_said_protocol_ss">Shadowsocks</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>
@@ -313,6 +314,14 @@
     <string name="nodes_add_vless_insecure">This VLESS link asks to skip the certificate check, so anyone on the path could read the traffic. It is not added.</string>
     <string name="nodes_add_vless_no_server_name">This VLESS link has no server name, so the certificate cannot be checked. It is not added.</string>
     <string name="nodes_add_vless_host_name">This VLESS link uses a host name. Only IP addresses work, because a name lookup would happen outside the VPN.</string>
+    <string name="nodes_add_message_vmess">VMess server %1$s, port %2$d. Its certificate is checked against %3$s. The user ID is not shown.</string>
+    <string name="nodes_add_vmess_no_tls">This VMess link has no TLS, so it is not added.</string>
+    <string name="nodes_add_vmess_transport">This VMess link uses WebSocket, gRPC or another transport. Only VMess over TLS on TCP works for now.</string>
+    <string name="nodes_add_vmess_alter_id">This VMess link uses an alterId other than 0 (the old authentication), which is not supported. It is not added.</string>
+    <string name="nodes_add_vmess_cipher">This VMess link uses a data cipher that is not supported (none, zero or an old one). It is not added.</string>
+    <string name="nodes_add_vmess_insecure">This VMess link asks to skip the certificate check, so anyone on the path could read the traffic. It is not added.</string>
+    <string name="nodes_add_vmess_no_server_name">This VMess link has no server name, so the certificate cannot be checked. It is not added.</string>
+    <string name="nodes_add_vmess_host_name">This VMess link uses a host name. Only IP addresses work, because a name lookup would happen outside the VPN.</string>
     <string name="import_skip_unsupported">Not supported yet: %1$s</string>
     <string name="import_skip_trojan">Trojan nodes skipped: %1$s</string>
     <string name="import_skip_insecure">%1$d with the certificate check turned off</string>

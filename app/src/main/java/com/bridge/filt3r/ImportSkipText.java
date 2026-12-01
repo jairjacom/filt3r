@@ -5,6 +5,7 @@ import android.content.Context;
 import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException.Reason;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -85,6 +86,19 @@ public final class ImportSkipText {
             case INSECURE_CERTIFICATE -> R.string.nodes_add_vless_insecure;
             case NO_SERVER_NAME -> R.string.nodes_add_vless_no_server_name;
             case HOST_NAME -> R.string.nodes_add_vless_host_name;
+        };
+    }
+
+    /** The sentence shown when the user tries to add one VMess link that fails the rules. */
+    public static int refusal(VmessRejectedException.Reason reason) {
+        return switch (reason) {
+            case NO_TLS -> R.string.nodes_add_vmess_no_tls;
+            case OTHER_TRANSPORT -> R.string.nodes_add_vmess_transport;
+            case ALTER_ID -> R.string.nodes_add_vmess_alter_id;
+            case CIPHER -> R.string.nodes_add_vmess_cipher;
+            case INSECURE_CERTIFICATE -> R.string.nodes_add_vmess_insecure;
+            case NO_SERVER_NAME -> R.string.nodes_add_vmess_no_server_name;
+            case HOST_NAME -> R.string.nodes_add_vmess_host_name;
         };
     }
 

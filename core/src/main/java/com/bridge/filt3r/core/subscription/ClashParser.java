@@ -14,6 +14,7 @@ import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
 import com.bridge.filt3r.core.vless.VlessNode;
+import com.bridge.filt3r.core.vmess.VmessNode;
 
 /**
  * Reads the {@code proxies:} list of a Clash YAML file and keeps the {@code type: ss}, {@code type: trojan}
@@ -108,6 +109,10 @@ final class ClashParser {
                 return VlessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
                         vlessOptions(m), m.get("name"));
             }
+            if ("vmess".equals(type)) {
+                return VmessNode.of(m.get("uuid"), m.get("server"), Integer.parseInt(m.get("port")),
+                        vmessOptions(m), m.get("name"));
+            }
         } catch (IllegalArgumentException e) {
             skips.record(e);
             return null;
@@ -140,6 +145,38 @@ final class ClashParser {
         for (String key : TROJAN_OTHER_TRANSPORT) {
             if (m.containsKey(key)) {
                 q.put("plugin", key); // Reality, Shadowsocks or TLS-in-TLS wrapping: not plain TLS over TCP
+            }
+        }
+        return q;
+    }
+
+    /** A Clash vmess proxy's fields under the option names VmessNode checks. */
+    private static Map<String, String> vmessOptions(Map<String, String> m) {
+        Map<String, String> q = new HashMap<>();
+        for (String key : new String[] {"tls", "skip-cert-verify", "alpn", "sni"}) {
+            if (m.containsKey(key)) {
+                q.put(key, m.get(key));
+            }
+        }
+        if (m.containsKey("network")) {
+            q.put("net", m.get("network"));
+        }
+        if (m.containsKey("cipher")) {
+            q.put("scy", m.get("cipher"));
+        }
+        String alterId = m.containsKey("alterId") ? m.get("alterId") : m.get("alterid");
+        if (alterId != null) {
+            q.put("aid", alterId);
+        }
+        if (!q.containsKey("sni") && m.containsKey("servername")) {
+            q.put("sni", m.get("servername"));
+        }
+        if (m.containsKey("client-fingerprint")) {
+            q.put("fp", m.get("client-fingerprint"));
+        }
+        for (String key : TROJAN_OTHER_TRANSPORT) {
+            if (m.containsKey(key)) {
+                q.put("net", key); // not plain TLS over TCP
             }
         }
         return q;
