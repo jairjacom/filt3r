@@ -61,12 +61,20 @@ public final class HttpsFetcher {
         this.resolver = resolver;
     }
 
-    /** Closes every connection of this fetcher that is open now and refuses new ones; a blocked read ends with an IOException. */
+    /**
+     * Refuses new connections and ends every open one; a blocked read ends with an IOException. The caller may be the
+     * Android main thread, which may not write a TLS close_notify (NetworkOnMainThreadException), so the closing
+     * happens on a thread of its own and this returns without waiting.
+     */
     public void cancel() {
         cancelled = true;
-        for (Closeable c : active) {
-            closeQuietly(c);
+        List<Closeable> toClose = new java.util.ArrayList<>(active);
+        if (toClose.isEmpty()) {
+            return;
         }
+        Thread closer = new Thread(() -> toClose.forEach(HttpsFetcher::closeQuietly), "fetcher-cancel");
+        closer.setDaemon(true);
+        closer.start();
     }
 
     private static void closeQuietly(Closeable c) {
