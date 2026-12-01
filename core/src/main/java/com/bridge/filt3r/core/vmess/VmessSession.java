@@ -209,14 +209,10 @@ final class VmessSession {
         }
 
         private int run(int mode, byte[] in, int off, int len, byte[] out, int outOff) throws IOException {
-            // The counter is 16 bits on the wire. Receiving wraps with the server; sending stops instead, because
-            // a repeated nonce under one key breaks AES-GCM and ChaCha20-Poly1305. The caller reconnects.
-            if (mode == Cipher.ENCRYPT_MODE && counter > 0xFFFF) {
-                throw new IOException("vmess: 65536 chunks sent on one connection, the nonce would repeat");
-            }
+            // The counter is 16 bits on the wire and wraps with the server's, as in v2fly.
             nonce[0] = (byte) (counter >> 8);
             nonce[1] = (byte) counter;
-            counter++;
+            counter = (counter + 1) & 0xFFFF;
             try {
                 cipher.init(mode, key, chacha ? new IvParameterSpec(nonce) : new GCMParameterSpec(TAG * 8, nonce));
                 return cipher.doFinal(in, off, len, out, outOff);

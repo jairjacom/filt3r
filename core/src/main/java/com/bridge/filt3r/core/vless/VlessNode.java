@@ -4,8 +4,8 @@ import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
-import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -130,8 +130,7 @@ public final class VlessNode extends Node {
         if (WebSocketOptions.asksForEarlyData(query, query.getOrDefault("path", ""))) {
             throw new VlessRejectedException(Reason.EARLY_DATA);
         }
-        if (isTrue(query.get("allowinsecure")) || isTrue(query.get("insecure"))
-                || isTrue(query.get("skip-cert-verify"))) {
+        if (skipsCertificateCheck(query)) {
             throw new VlessRejectedException(Reason.INSECURE_CERTIFICATE);
         }
         if (IpLiteral.parse(host) == null) {

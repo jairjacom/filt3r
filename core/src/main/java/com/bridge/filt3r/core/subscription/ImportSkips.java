@@ -126,17 +126,12 @@ public final class ImportSkips {
     }
 
     public int total() {
-        int sum = other;
-        for (int n : unsupported.values()) {
-            sum += n;
-        }
-        for (int n : refused.values()) {
-            sum += n;
-        }
-        for (int n : refusedVless.values()) {
-            sum += n;
-        }
-        for (int n : refusedVmess.values()) {
+        return other + sum(unsupported) + sum(refused) + sum(refusedVless) + sum(refusedVmess);
+    }
+
+    private static int sum(Map<?, Integer> counts) {
+        int sum = 0;
+        for (int n : counts.values()) {
             sum += n;
         }
         return sum;
@@ -148,12 +143,8 @@ public final class ImportSkips {
      * o other entries.
      */
     public String encode() {
-        StringBuilder out = new StringBuilder("u=");
-        boolean first = true;
-        for (Map.Entry<String, Integer> e : unsupported.entrySet()) {
-            out.append(first ? "" : ",").append(e.getKey()).append(':').append(e.getValue());
-            first = false;
-        }
+        StringBuilder out = new StringBuilder();
+        appendCounts(out, "u=", unsupported);
         appendCounts(out, ";r=", refused);
         appendCounts(out, ";v=", refusedVless);
         appendCounts(out, ";i=", ignored);
@@ -208,7 +199,8 @@ public final class ImportSkips {
                             case 'v' -> skips.refusedVless.put(VlessRejectedException.Reason.valueOf(name), n);
                             case 'i' -> skips.ignored.put(IgnoredOption.valueOf(name), n);
                             case 'w' -> skips.refusedVmess.put(VmessRejectedException.Reason.valueOf(name), n);
-                            default -> skips.ignoredVmess.put(IgnoredOption.valueOf(name), n);
+                            case 'j' -> skips.ignoredVmess.put(IgnoredOption.valueOf(name), n);
+                            default -> { }
                         }
                     } catch (IllegalArgumentException e) {
                         // a reason from another version: ignored

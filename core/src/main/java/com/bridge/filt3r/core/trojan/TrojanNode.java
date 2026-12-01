@@ -4,8 +4,8 @@ import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
-import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -143,9 +143,5 @@ public final class TrojanNode extends Node {
         return isSetAndNot(q.get("type"), "tcp") || isSetAndNot(q.get("network"), "tcp")
                 || isSetAndNot(q.get("security"), "tls") || isSetAndNot(q.get("headertype"), "none")
                 || !q.getOrDefault("flow", "").isEmpty() || !q.getOrDefault("plugin", "").isEmpty();
-    }
-
-    private static boolean skipsCertificateCheck(Map<String, String> q) {
-        return isTrue(q.get("allowinsecure")) || isTrue(q.get("insecure")) || isTrue(q.get("skip-cert-verify"));
     }
 }

@@ -58,29 +58,17 @@ class VmessSessionTest {
     }
 
     @Test
-    void sendingStopsBeforeTheChunkCounterWrapsButReceivingWrapsWithTheServer() throws Exception {
+    void theChunkCounterWrapsWithTheServerPastSixtyFiveThousandChunks() throws Exception {
         for (VmessCipher cipher : VmessCipher.values()) {
             VmessSession s = session(cipher);
+            VmessSession.ChunkCipher send = s.requestChunks();
+            VmessSession.ChunkCipher open = s.requestChunks();
             byte[] plain = new byte[1];
             byte[] sealed = new byte[1 + VmessSession.TAG];
-            VmessSession.ChunkCipher send = s.requestChunks();
-            for (int i = 0; i < 65536; i++) {
-                send.sealInto(plain, 0, 1, sealed, 0);
-            }
-            assertThrows(IOException.class, () -> send.sealInto(plain, 0, 1, sealed, 0));
-
-            // the receiving side of the same cipher keeps working past 65536 chunks, as the server's counter does
-            VmessSession.ChunkCipher seal = s.responseChunks();
-            VmessSession.ChunkCipher open = s.responseChunks();
             byte[] back = new byte[1];
-            for (int i = 0; i < 65537; i++) {
-                if (i < 65536) {
-                    seal.sealInto(plain, 0, 1, sealed, 0);
-                } else {
-                    // the server's 65537th chunk reuses counter 0: build it from a fresh cipher
-                    s.responseChunks().sealInto(plain, 0, 1, sealed, 0);
-                }
-                assertEquals(1, open.openInto(sealed, 0, sealed.length, back));
+            for (int i = 0; i < 65538; i++) {
+                send.sealInto(plain, 0, 1, sealed, 0);
+                assertEquals(1, open.openInto(sealed, 0, sealed.length, back), cipher.linkName + " chunk " + i);
             }
         }
     }

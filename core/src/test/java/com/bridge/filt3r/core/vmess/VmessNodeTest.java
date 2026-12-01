@@ -157,4 +157,25 @@ class VmessNodeTest {
         assertNotEquals(n.toUri(), n.withName("other").toUri());
         assertEquals("203.0.113.99", ((VmessNode) n.withHost("203.0.113.99")).host);
     }
+
+    @Test
+    void aNodeWhoseSavedLinkWouldPassTheCapIsRefusedNotSavedUnreadable() {
+        int accepted = 0;
+        int refused = 0;
+        for (int n = 2600; n <= 3200; n += 10) {
+            String link = with("\"net\":\"ws\",\"path\":\"/" + "a".repeat(n) + "\"");
+            if (link.length() > 4096) {
+                continue;
+            }
+            try {
+                VmessNode node = VmessNode.parse(link);
+                assertTrue(node.toUri().length() <= 4096, "saved link too long at " + n);
+                assertEquals(node.toUri(), VmessNode.parse(node.toUri()).toUri());
+                accepted++;
+            } catch (IllegalArgumentException e) {
+                refused++;
+            }
+        }
+        assertTrue(accepted > 0 && refused > 0, accepted + " accepted, " + refused + " refused");
+    }
 }

@@ -93,6 +93,12 @@ public final class NodeText {
         return "1".equals(value) || "true".equalsIgnoreCase(value);
     }
 
+    /** True when the options ask to skip the certificate check: allowinsecure, insecure or skip-cert-verify is "1" or "true". */
+    public static boolean skipsCertificateCheck(Map<String, String> options) {
+        return isTrue(options.get("allowinsecure")) || isTrue(options.get("insecure"))
+                || isTrue(options.get("skip-cert-verify"));
+    }
+
     private static final Pattern SERVER_NAME = Pattern.compile("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
     private static final Pattern UUID = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");

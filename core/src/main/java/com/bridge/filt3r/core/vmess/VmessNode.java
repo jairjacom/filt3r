@@ -2,7 +2,7 @@ package com.bridge.filt3r.core.vmess;
 
 import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
-import static com.bridge.filt3r.core.nodes.NodeText.isTrue;
+import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
@@ -85,14 +85,7 @@ public final class VmessNode extends Node {
         if (hash >= 0) {
             s = s.substring(0, hash);
         }
-        Object json = MiniJson.parse(decodeBase64(s));
-        if (!(json instanceof Map)) {
-            throw new IllegalArgumentException("vmess link is not a JSON object");
-        }
-        Map<String, String> fields = new HashMap<>();
-        for (Map.Entry<?, ?> e : ((Map<?, ?>) json).entrySet()) {
-            fields.put(String.valueOf(e.getKey()).toLowerCase(Locale.ROOT), text(e.getValue()));
-        }
+        Map<String, String> fields = fieldsOf(decodeBase64(s));
         Map<String, String> options = new HashMap<>();
         options.put("net", fields.getOrDefault("net", ""));
         options.put("headertype", fields.getOrDefault("type", ""));
@@ -109,6 +102,19 @@ public final class VmessNode extends Node {
             throw new IllegalArgumentException("bad port");
         }
         return of(fields.get("id"), fields.get("add"), port, options, fields.getOrDefault("ps", ""));
+    }
+
+    /** The link's JSON object as text fields with lower-case names. */
+    private static Map<String, String> fieldsOf(String json) {
+        Object parsed = MiniJson.parse(json);
+        if (!(parsed instanceof Map)) {
+            throw new IllegalArgumentException("vmess link is not a JSON object");
+        }
+        Map<String, String> fields = new HashMap<>();
+        for (Map.Entry<?, ?> e : ((Map<?, ?>) parsed).entrySet()) {
+            fields.put(String.valueOf(e.getKey()).toLowerCase(Locale.ROOT), text(e.getValue()));
+        }
+        return fields;
     }
 
     /**
@@ -132,8 +138,13 @@ public final class VmessNode extends Node {
         String wsPath = webSocket ? WebSocketOptions.path(options.get("path")) : "";
         boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
-        return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost, wsPath,
-                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+        VmessNode node = new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost,
+                wsPath, cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+        // The saved link must read back: backups and the node list refuse anything over the cap.
+        if (node.toUri().length() > NodeUri.MAX_LINK) {
+            throw new IllegalArgumentException("link too long");
+        }
+        return node;
     }
 
     /** Throws the first refusal that applies, in the documented order, up to the host name; returns the cipher. */
@@ -156,8 +167,7 @@ public final class VmessNode extends Node {
         if (WebSocketOptions.asksForEarlyData(options, options.getOrDefault("path", ""))) {
             throw new VmessRejectedException(Reason.EARLY_DATA);
         }
-        if (isTrue(options.get("allowinsecure")) || isTrue(options.get("insecure"))
-                || isTrue(options.get("skip-cert-verify"))) {
+        if (skipsCertificateCheck(options)) {
             throw new VmessRejectedException(Reason.INSECURE_CERTIFICATE);
         }
         if (IpLiteral.parse(host) == null) {
@@ -244,6 +254,8 @@ public final class VmessNode extends Node {
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString();
         } catch (CharacterCodingException e) {
             throw new IllegalArgumentException("vmess link is not UTF-8");
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("vmess link is not base64");
         }
     }
 
