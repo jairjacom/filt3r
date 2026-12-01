@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
@@ -68,6 +70,8 @@ class VmessDialerTest {
     }
 
     private SSLServerSocket tlsServer;
+    private boolean serveWebSocket;
+    private volatile String upgradeHead;
 
     @AfterEach
     void stopServer() throws IOException {
@@ -121,11 +125,16 @@ class VmessDialerTest {
         Thread t = new Thread(() -> {
             try (SSLSocket s = (SSLSocket) tlsServer.accept()) {
                 InputStream in = s.getInputStream();
+                OutputStream out = s.getOutputStream();
+                if (serveWebSocket) {
+                    upgradeHead = upgrade(in, out);
+                    in = new ClientFrames(in);
+                    out = new ServerFrames(out);
+                }
                 VmessTestServer.Request r = VmessTestServer.readRequest(in, CMD_KEY);
                 VmessSession.ChunkCipher requests = VmessTestServer.requestChunks(r, cipher);
                 String payload = new String(VmessTestServer.readChunk(in, requests), StandardCharsets.US_ASCII);
                 seen.complete(new Seen(r, payload));
-                OutputStream out = s.getOutputStream();
                 out.write(VmessTestServer.responseHeader(r, (r.responseV() + checkByteShift) & 0xFF));
                 VmessSession.ChunkCipher replies = VmessTestServer.responseChunks(r, cipher);
                 VmessTestServer.writeChunk(out, replies, ("echo:" + payload).getBytes(StandardCharsets.US_ASCII));
@@ -142,11 +151,147 @@ class VmessDialerTest {
         return seen;
     }
 
+    /** Answers the upgrade request; returns its head. */
+    private static String upgrade(InputStream in, OutputStream out) throws IOException {
+        StringBuilder head = new StringBuilder();
+        while (!head.toString().endsWith("\r\n\r\n")) {
+            head.append((char) in.read());
+        }
+        String key = null;
+        for (String line : head.toString().split("\r\n")) {
+            if (line.startsWith("Sec-WebSocket-Key: ")) {
+                key = line.substring("Sec-WebSocket-Key: ".length());
+            }
+        }
+        String accept;
+        try {
+            accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
+                    .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        return head.toString();
+    }
+
+    /** The payload bytes of the client's masked frames (each under 64 KiB), as one stream. */
+    private static final class ClientFrames extends InputStream {
+        private final InputStream in;
+        private byte[] current = new byte[0];
+        private int pos;
+
+        ClientFrames(InputStream in) {
+            this.in = in;
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xFF;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (len == 0) {
+                return 0;
+            }
+            while (pos >= current.length) {
+                if (in.read() < 0) {
+                    return -1;
+                }
+                int length = in.read() & 0x7F;
+                if (length == 126) {
+                    length = (in.read() << 8) | in.read();
+                }
+                byte[] mask = in.readNBytes(4);
+                current = in.readNBytes(length);
+                for (int i = 0; i < current.length; i++) {
+                    current[i] ^= mask[i % 4];
+                }
+                pos = 0;
+            }
+            int n = Math.min(len, current.length - pos);
+            System.arraycopy(current, pos, b, off, n);
+            pos += n;
+            return n;
+        }
+    }
+
+    /** Each write becomes one unmasked binary frame (writes here are under 126 bytes or under 64 KiB). */
+    private static final class ServerFrames extends OutputStream {
+        private final OutputStream out;
+
+        ServerFrames(OutputStream out) {
+            this.out = out;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            write(new byte[] {(byte) b}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            if (len < 126) {
+                out.write(new byte[] {(byte) 0x82, (byte) len});
+            } else {
+                out.write(new byte[] {(byte) 0x82, 126, (byte) (len >> 8), (byte) len});
+            }
+            out.write(b, off, len);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+        }
+    }
+
     private VmessNode nodeFor(String cipher) {
         String json = "{\"ps\":\"t\",\"add\":\"127.0.0.1\",\"port\":\"" + tlsServer.getLocalPort() + "\",\"id\":\""
                 + UUID_TEXT + "\",\"aid\":\"0\",\"scy\":\"" + cipher
                 + "\",\"net\":\"tcp\",\"tls\":\"tls\",\"sni\":\"vmess.test\"}";
         return VmessNode.parse("vmess://" + Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private VmessNode webSocketNode(String extra) {
+        String json = "{\"ps\":\"t\",\"add\":\"127.0.0.1\",\"port\":\"" + tlsServer.getLocalPort() + "\",\"id\":\""
+                + UUID_TEXT + "\",\"aid\":\"0\",\"scy\":\"auto\",\"net\":\"ws\",\"tls\":\"tls\",\"sni\":\"vmess.test\""
+                + extra + "}";
+        return VmessNode.parse("vmess://" + Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** One echo exchange over a WebSocket node; returns the upgrade request the server saw. */
+    private String webSocketExchange(String extra) throws Exception {
+        serveWebSocket = true;
+        CompletableFuture<Boolean> ended = new CompletableFuture<>();
+        CompletableFuture<Seen> seen = startServer(VmessCipher.AES_128_GCM, 0, ended);
+        Link link = dialer(webSocketNode(extra), trustingTestCertificate())
+                .dial(InetAddress.getByName("203.0.113.9"), 8443, 5000);
+        link.out().write("hello".getBytes(StandardCharsets.US_ASCII));
+        link.out().flush();
+        link.setReadTimeout(5000);
+        assertEquals("echo:hello", new String(link.in().readAllBytes(), StandardCharsets.US_ASCII));
+        link.shutdownOutput();
+        assertEquals("hello", seen.get(5, TimeUnit.SECONDS).payload());
+        assertEquals(true, ended.get(5, TimeUnit.SECONDS), "the end chunk reached the server inside a frame");
+        link.close();
+        return upgradeHead;
+    }
+
+    @Test
+    void overWebSocketTheChunksTravelInFramesAndTheHeadCarriesPathAndHost() throws Exception {
+        String head = webSocketExchange(",\"host\":\"front.example.org\",\"path\":\"/vm?x=1\"");
+        assertTrue(head.startsWith("GET /vm?x=1 HTTP/1.1\r\n"), head);
+        assertTrue(head.contains("\r\nHost: front.example.org\r\n"), head);
+    }
+
+    @Test
+    void overWebSocketTheHostHeaderDefaultsToTheServerNameAndThePathToRoot() throws Exception {
+        String head = webSocketExchange("");
+        assertTrue(head.startsWith("GET / HTTP/1.1\r\n"), head);
+        assertTrue(head.contains("\r\nHost: vmess.test\r\n"), head);
     }
 
     private VmessDialer dialer(VmessNode node, SSLSocketFactory tls) throws IOException {

@@ -14,6 +14,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.http.LinkSocket;
+import com.bridge.filt3r.core.http.WebSocketConnection;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -34,6 +35,9 @@ public final class VmessDialer implements Dialer {
     private final InetAddress serverAddress;
     private final int serverPort;
     private final Dialer transport;
+    private final boolean webSocket;
+    private final String wsHost;
+    private final String wsPath;
     private final SSLSocketFactory tlsFactory;
     private final Random random;
     private final LongSupplier epochSeconds;
@@ -55,6 +59,9 @@ public final class VmessDialer implements Dialer {
         this.serverAddress = node.address();
         this.serverPort = node.port;
         this.transport = transport;
+        this.webSocket = node.webSocket;
+        this.wsHost = node.wsHost.isEmpty() ? node.serverName : node.wsHost;
+        this.wsPath = node.wsPath;
         this.tlsFactory = tlsFactory;
         this.random = random;
         this.epochSeconds = epochSeconds;
@@ -69,12 +76,14 @@ public final class VmessDialer implements Dialer {
             plain.setSoTimeout(timeoutMs);
             SSLSocket tls = plain.secure(tlsFactory, serverName, serverPort);
             handshake(tls);
+            WebSocketConnection ws = webSocket
+                    ? WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath) : null;
             VmessSession session = new VmessSession(cmdKey, cipher, random);
-            OutputStream out = tls.getOutputStream();
+            OutputStream out = ws == null ? tls.getOutputStream() : ws.out();
             out.write(session.requestHeader(address, port, epochSeconds.getAsLong()));
             out.flush();
             tls.setSoTimeout(0);
-            return new VmessLink(tls, session);
+            return new VmessLink(tls, ws, session);
         } catch (IOException e) {
             closeQuietly(plain);
             throw e;

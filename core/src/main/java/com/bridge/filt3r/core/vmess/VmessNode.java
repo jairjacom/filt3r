@@ -18,13 +18,14 @@ import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
+import com.bridge.filt3r.core.nodes.WebSocketOptions;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.subscription.MiniJson;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.bridge.filt3r.core.vmess.VmessRejectedException.Reason;
 
 /**
- * One VMess AEAD server over TLS on TCP, parsed from a {@code vmess://} link (base64 of a JSON object). Only nodes
+ * One VMess AEAD server over TLS on TCP or WebSocket, parsed from a {@code vmess://} link (base64 of a JSON object). Only nodes
  * that can be checked are accepted (.scratch/vmess/spec.md): TLS, an IP address host, a server name for the
  * certificate check, no request to skip that check, alterId 0, a cipher we speak. Never log or print this
  * object's fields.
@@ -39,18 +40,27 @@ public final class VmessNode extends Node {
     public final String serverName;
     /** The data cipher; "auto" in a link is AES-128-GCM. */
     public final VmessCipher cipher;
+    /** True for WebSocket, false for plain TCP under TLS. */
+    public final boolean webSocket;
+    /** The WebSocket Host header, or empty to send the server name. Always empty on TCP. */
+    public final String wsHost;
+    /** The WebSocket request path, starting with '/'. Empty on TCP. */
+    public final String wsPath;
 
     /** True when the link named a TLS fingerprint (fp=): read and dropped. Not in {@link #toUri}: a node read back from a cache or backup has this false. */
     public final boolean ignoredFingerprint;
     /** True when the link named ALPN protocols other than http/1.1: read and dropped. Not in {@link #toUri}, like the fingerprint flag. */
     public final boolean ignoredAlpn;
 
-    private VmessNode(String uuid, String host, int port, String serverName, VmessCipher cipher, String name,
-            boolean ignoredFingerprint, boolean ignoredAlpn) {
+    private VmessNode(String uuid, String host, int port, String serverName, VmessCipher cipher, boolean webSocket,
+            String wsHost, String wsPath, String name, boolean ignoredFingerprint, boolean ignoredAlpn) {
         super(host, port, name);
         this.uuid = uuid;
         this.serverName = serverName;
         this.cipher = cipher;
+        this.webSocket = webSocket;
+        this.wsHost = wsHost;
+        this.wsPath = wsPath;
         this.ignoredFingerprint = ignoredFingerprint;
         this.ignoredAlpn = ignoredAlpn;
     }
@@ -58,7 +68,7 @@ public final class VmessNode extends Node {
     /**
      * Reads {@code vmess://BASE64} where the text is a JSON object with ps, add, port, id, aid, scy, net, type, host,
      * path, tls, sni, alpn and fp. A refusal is reported in this order: other transport, no TLS, alterId, cipher,
-     * insecure certificate, host name, no server name.
+     * early data, insecure certificate, host name, no server name.
      *
      * @throws VmessRejectedException   if the link is well formed but not usable
      * @throws IllegalArgumentException if the link is malformed or too long
@@ -131,6 +141,9 @@ public final class VmessNode extends Node {
         if (cipher == null) {
             throw new VmessRejectedException(Reason.CIPHER);
         }
+        if (WebSocketOptions.asksForEarlyData(options, options.getOrDefault("path", ""))) {
+            throw new VmessRejectedException(Reason.EARLY_DATA);
+        }
         if (isTrue(options.get("allowinsecure")) || isTrue(options.get("insecure"))
                 || isTrue(options.get("skip-cert-verify"))) {
             throw new VmessRejectedException(Reason.INSECURE_CERTIFICATE);
@@ -145,9 +158,12 @@ public final class VmessNode extends Node {
         if (!NodeText.isServerName(serverName)) {
             throw new VmessRejectedException(Reason.NO_SERVER_NAME);
         }
+        boolean webSocket = options.getOrDefault("net", "").equalsIgnoreCase("ws");
+        String wsHost = webSocket ? WebSocketOptions.host(options.get("host")) : "";
+        String wsPath = webSocket ? WebSocketOptions.path(options.get("path")) : "";
         boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
-        return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher,
+        return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost, wsPath,
                 cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
     }
 
@@ -166,7 +182,13 @@ public final class VmessNode extends Node {
         json.put("id", uuid);
         json.put("aid", "0");
         json.put("scy", cipher.linkName);
-        json.put("net", "tcp");
+        json.put("net", webSocket ? "ws" : "tcp");
+        if (webSocket) {
+            if (!wsHost.isEmpty()) {
+                json.put("host", wsHost);
+            }
+            json.put("path", wsPath);
+        }
         json.put("type", "none");
         json.put("tls", "tls");
         json.put("sni", serverName);
@@ -180,23 +202,24 @@ public final class VmessNode extends Node {
 
     @Override
     public Node withHost(String newHost) {
-        return new VmessNode(uuid, newHost, port, serverName, cipher, name, ignoredFingerprint, ignoredAlpn);
+        return new VmessNode(uuid, newHost, port, serverName, cipher, webSocket, wsHost, wsPath, name,
+                ignoredFingerprint, ignoredAlpn);
     }
 
     @Override
     public Node withName(String newName) {
-        return new VmessNode(uuid, host, port, serverName, cipher, cleanName(newName), ignoredFingerprint,
-                ignoredAlpn);
+        return new VmessNode(uuid, host, port, serverName, cipher, webSocket, wsHost, wsPath, cleanName(newName),
+                ignoredFingerprint, ignoredAlpn);
     }
 
     /**
-     * Anything but TCP under TLS: another network (WebSocket is not built yet), an HTTP camouflage header, or a
+     * Anything but TCP or WebSocket under TLS: another network, an HTTP camouflage header, or a
      * security layer that is neither none nor TLS (Reality, XTLS).
      */
     private static boolean usesOtherTransport(Map<String, String> options) {
         String net = options.getOrDefault("net", "").toLowerCase(Locale.ROOT);
         String tls = options.getOrDefault("tls", "").toLowerCase(Locale.ROOT);
-        return !(net.isEmpty() || net.equals("tcp") || net.equals("raw"))
+        return !(net.isEmpty() || net.equals("tcp") || net.equals("raw") || net.equals("ws"))
                 || isSetAndNot(options.get("headertype"), "none")
                 || !(tls.isEmpty() || tls.equals("none") || tls.equals("tls") || tls.equals("true")
                         || tls.equals("false"));

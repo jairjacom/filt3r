@@ -7,6 +7,7 @@ import java.io.OutputStream;
 
 import javax.net.ssl.SSLSocket;
 
+import com.bridge.filt3r.core.http.WebSocketConnection;
 import com.bridge.filt3r.core.socks.Link;
 
 /**

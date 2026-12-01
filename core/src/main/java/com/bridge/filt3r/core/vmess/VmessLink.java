@@ -12,6 +12,7 @@ import java.net.SocketException;
 
 import javax.net.ssl.SSLSocket;
 
+import com.bridge.filt3r.core.http.WebSocketConnection;
 import com.bridge.filt3r.core.socks.Link;
 
 /**
@@ -22,13 +23,16 @@ import com.bridge.filt3r.core.socks.Link;
 final class VmessLink implements Link {
 
     private final SSLSocket tls;
+    private final WebSocketConnection ws; // null on plain TCP
     private final ChunkInput in;
     private final ChunkOutput out;
 
-    VmessLink(SSLSocket tls, VmessSession session) throws IOException {
+    /** @param ws the upgraded WebSocket on top of {@code tls}, or null to use the TLS stream directly */
+    VmessLink(SSLSocket tls, WebSocketConnection ws, VmessSession session) throws IOException {
         this.tls = tls;
-        this.in = new ChunkInput(tls.getInputStream(), session);
-        this.out = new ChunkOutput(tls.getOutputStream(), session.requestChunks());
+        this.ws = ws;
+        this.in = new ChunkInput(ws == null ? tls.getInputStream() : ws.in(), session);
+        this.out = new ChunkOutput(ws == null ? tls.getOutputStream() : ws.out(), session.requestChunks());
     }
 
     @Override
@@ -46,10 +50,13 @@ final class VmessLink implements Link {
         tls.setSoTimeout(ms);
     }
 
-    /** Sends the end-of-data chunk, then half-closes TLS where the stack can. */
+    /** Sends the end-of-data chunk, then half-closes TLS where the stack can (never over WebSocket: it has none). */
     @Override
     public void shutdownOutput() throws IOException {
         out.finish();
+        if (ws != null) {
+            return; // a Close frame would end both directions and cut the reply short
+        }
         try {
             tls.shutdownOutput();
         } catch (UnsupportedOperationException | SocketException e) {

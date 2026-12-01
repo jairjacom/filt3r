@@ -96,6 +96,7 @@ public final class ImportSkipText {
             case OTHER_TRANSPORT -> R.string.nodes_add_vmess_transport;
             case ALTER_ID -> R.string.nodes_add_vmess_alter_id;
             case CIPHER -> R.string.nodes_add_vmess_cipher;
+            case EARLY_DATA -> R.string.nodes_add_vmess_early_data;
             case INSECURE_CERTIFICATE -> R.string.nodes_add_vmess_insecure;
             case NO_SERVER_NAME -> R.string.nodes_add_vmess_no_server_name;
             case HOST_NAME -> R.string.nodes_add_vmess_host_name;

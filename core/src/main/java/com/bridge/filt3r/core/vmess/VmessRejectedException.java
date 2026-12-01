@@ -15,6 +15,8 @@ public final class VmessRejectedException extends IllegalArgumentException {
         ALTER_ID,
         /** A data cipher we do not speak: none, zero, or a legacy one. */
         CIPHER,
+        /** WebSocket early data (ed= in the path, max-early-data): the data would ride in a header we do not build. */
+        EARLY_DATA,
         /** The link asks to skip the certificate check. */
         INSECURE_CERTIFICATE,
         /** The host is a name: it would be looked up outside the VPN. */

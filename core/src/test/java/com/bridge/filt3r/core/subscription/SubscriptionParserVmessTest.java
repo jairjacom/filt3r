@@ -73,8 +73,8 @@ class SubscriptionParserVmessTest {
                 + "  - {name: plain, type: vmess, server: 203.0.113.8, port: 443, uuid: " + ID + ", alterId: 0, cipher: auto}\n"
                 + "  - {name: legacy, type: vmess, server: 203.0.113.9, port: 443, uuid: " + ID
                 + ", alterId: 4, cipher: auto, tls: true, servername: example.org}\n"
-                + "  - {name: ws, type: vmess, server: 203.0.113.10, port: 443, uuid: " + ID
-                + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: ws}\n"
+                + "  - {name: grpc, type: vmess, server: 203.0.113.10, port: 443, uuid: " + ID
+                + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: grpc}\n"
                 + "  - {name: skip, type: vmess, server: 203.0.113.11, port: 443, uuid: " + ID
                 + ", alterId: 0, cipher: auto, tls: true, servername: example.org, skip-cert-verify: true}\n"
                 + "  - {name: ss, type: ss, server: 203.0.113.1, port: 8388, cipher: aes-256-gcm, password: pw}\n";
@@ -88,5 +88,38 @@ class SubscriptionParserVmessTest {
         assertEquals("example.org", v.serverName);
         assertEquals(4, r.skips.total());
         assertTrue(r.skips.unsupported().isEmpty());
+    }
+
+    @Test
+    void clashWebSocketEntriesKeepPathAndHostAndEarlyDataIsCounted() {
+        String yaml = "proxies:\n"
+                + "  - {name: a, type: vmess, server: 203.0.113.7, port: 443, uuid: " + ID
+                + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: ws,"
+                + " ws-opts: {path: /vm, headers: {Host: cdn.example.org}}}\n"
+                + "  - name: b\n"
+                + "    type: vmess\n"
+                + "    server: 203.0.113.8\n"
+                + "    port: 443\n"
+                + "    uuid: " + ID + "\n"
+                + "    alterId: 0\n"
+                + "    cipher: auto\n"
+                + "    tls: true\n"
+                + "    servername: example.org\n"
+                + "    network: ws\n"
+                + "    ws-opts:\n"
+                + "      path: /block\n"
+                + "  - {name: c, type: vmess, server: 203.0.113.9, port: 443, uuid: " + ID
+                + ", alterId: 0, cipher: auto, tls: true, servername: example.org, network: ws,"
+                + " ws-opts: {path: /e, max-early-data: 2048}}\n";
+
+        SubscriptionParser.Result r = SubscriptionParser.parse(yaml);
+
+        assertEquals(2, r.nodes.size());
+        VmessNode a = (VmessNode) r.nodes.get(0);
+        assertTrue(a.webSocket);
+        assertEquals("/vm", a.wsPath);
+        assertEquals("cdn.example.org", a.wsHost);
+        assertEquals("/block", ((VmessNode) r.nodes.get(1)).wsPath);
+        assertEquals(1, r.skips.total(), "the early-data entry");
     }
 }

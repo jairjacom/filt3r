@@ -180,6 +180,7 @@ final class ClashParser {
                 q.put("net", key); // not plain TLS over TCP
             }
         }
+        putWebSocketOptions(q, m);
         return q;
     }
 
@@ -207,13 +208,18 @@ final class ClashParser {
                 q.put("plugin", key);
             }
         }
+        putWebSocketOptions(q, m);
+        return q;
+    }
+
+    /** Path, Host and early data of a ws-opts map (a flow map, or the joined lines of a block); only when the network is ws. */
+    private static void putWebSocketOptions(Map<String, String> q, Map<String, String> m) {
         if ("ws".equalsIgnoreCase(m.get("network"))) {
             String opts = m.getOrDefault("ws-opts", "") + "," + m.getOrDefault(NESTED, "");
             putIfFound(q, "path", opts, "path");
             putIfFound(q, "host", opts, "host");
             putIfFound(q, "max-early-data", opts, "max-early-data");
         }
-        return q;
     }
 
     /** The value of {@code key: value} inside a ws-opts text (a flow map, or the joined lines of a block). */

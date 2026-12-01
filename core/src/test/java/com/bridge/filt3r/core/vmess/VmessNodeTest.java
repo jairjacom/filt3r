@@ -71,7 +71,6 @@ class VmessNodeTest {
     void everyRefusalHasItsOwnReason() {
         assertEquals(Reason.NO_TLS, refused(with("\"tls\":\"\"")));
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"net\":\"grpc\"")));
-        assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"net\":\"ws\"")), "WebSocket comes with ticket 02");
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"type\":\"http\"")));
         assertEquals(Reason.OTHER_TRANSPORT, refused(with("\"tls\":\"reality\"")));
         assertEquals(Reason.ALTER_ID, refused(with("\"aid\":\"64\"")));
@@ -81,6 +80,33 @@ class VmessNodeTest {
         assertEquals(Reason.INSECURE_CERTIFICATE, refused(with("\"allowInsecure\":\"1\"")));
         assertEquals(Reason.INSECURE_CERTIFICATE, refused(with("\"insecure\":\"true\"")));
         assertEquals(Reason.HOST_NAME, refused(with("\"add\":\"node.example.org\"")));
+    }
+
+    @Test
+    void aWebSocketLinkKeepsItsPathAndHostHeaderAndComesBackFromToUri() {
+        VmessNode n = VmessNode.parse(with("\"net\":\"ws\",\"host\":\"front.example.org\",\"path\":\"/vm?x=1\""));
+        assertTrue(n.webSocket);
+        assertEquals("front.example.org", n.wsHost);
+        assertEquals("/vm?x=1", n.wsPath);
+        VmessNode back = VmessNode.parse(n.toUri());
+        assertTrue(back.webSocket);
+        assertEquals("front.example.org", back.wsHost);
+        assertEquals("/vm?x=1", back.wsPath);
+        assertEquals("example.org", back.serverName);
+    }
+
+    @Test
+    void aWebSocketLinkWithoutPathOrHostUsesRootAndNoHostHeader() {
+        VmessNode n = VmessNode.parse(with("\"net\":\"ws\""));
+        assertEquals("/", n.wsPath);
+        assertEquals("", n.wsHost);
+        assertFalse(VmessNode.parse(with("\"ps\":\"x\"")).webSocket);
+    }
+
+    @Test
+    void webSocketEarlyDataIsRefusedAndABadPathIsMalformed() {
+        assertEquals(Reason.EARLY_DATA, refused(with("\"net\":\"ws\",\"path\":\"/a?ed=2048\"")));
+        assertThrows(IllegalArgumentException.class, () -> VmessNode.parse(with("\"net\":\"ws\",\"path\":\"/a b\"")));
     }
 
     @Test
