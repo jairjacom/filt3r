@@ -285,6 +285,7 @@ public final class BackupFormat {
             case "test_only_cheap":
             case "switch_faster":
             case "bypass_lan":
+            case "fragment_hello":
             case "toolbar_pinned":
             case "pure_black":
                 return asBool(v, key);

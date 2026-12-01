@@ -38,6 +38,7 @@ class BackupKeysTest {
         m.put("transition_style", 1);
         m.put("switch_faster", true);
         m.put("bypass_lan", false);
+        m.put("fragment_hello", true);
         return m;
     }
 

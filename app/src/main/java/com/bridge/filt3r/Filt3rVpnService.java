@@ -56,6 +56,7 @@ import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.socks.AppSocket;
 import com.bridge.filt3r.core.socks.DirectDialer;
 import com.bridge.filt3r.core.socks.FailureMode;
+import com.bridge.filt3r.core.socks.FragmentingDialer;
 import com.bridge.filt3r.core.socks.Socks5Bridge;
 import com.bridge.filt3r.core.socks.SocketProtector;
 import com.bridge.filt3r.core.util.AppId;
@@ -337,6 +338,8 @@ public class Filt3rVpnService extends VpnService {
             DirectDialer direct = new DirectDialer(protector);
             DnsCryptStamp testStamp = DnsCryptStamp.parse(Settings.DEFAULT_RESOLVER_STAMP);
             Settings settings = new Settings(this);
+            // Node connects, node tests and the first downloads use the TLS view; bypass flows keep the plain `direct`.
+            FragmentingDialer hops = new FragmentingDialer(direct, settings::fragmentHello);
             QueryLog queryLog = QueryLogs.get(this);
             NodeStore store = new NodeStore(getFilesDir(), settings.activeSubscriptions(), settings.hiddenNodes());
             NodeManager manager = new NodeManager(node -> onCurrentNodeChanged(node));
@@ -380,7 +383,7 @@ public class Filt3rVpnService extends VpnService {
                 // First run of a subscription: no node is up, so this download goes out directly (the
                 // bootstrap cost). It also runs when the user's own nodes exist, otherwise a newly added
                 // subscription would never be read while those nodes are the only ones tried.
-                DohBootstrapResolver doh = new DohBootstrapResolver(BOOTSTRAP_DOH);
+                DohBootstrapResolver doh = new DohBootstrapResolver(BOOTSTRAP_DOH, hops.forTls());
                 boolean[] resolverDown = {false}; // the resolver, not the subscription server, was the problem
                 NameResolver bootstrap = host -> {
                     try {
@@ -390,7 +393,7 @@ public class Filt3rVpnService extends VpnService {
                         throw e;
                     }
                 };
-                HttpsFetcher first = new HttpsFetcher(direct, bootstrap);
+                HttpsFetcher first = new HttpsFetcher(hops.forTls(), bootstrap);
                 bootstrapFetcher = first; // stopEverything cancels it
                 try {
                     // With nodes on hand, a subscription that already failed is left to the update through the node.
@@ -412,7 +415,7 @@ public class Filt3rVpnService extends VpnService {
             manager.restoreRanks(NodeRankFile.read(new File(getFilesDir(), RANKS_FILE), System.currentTimeMillis()));
             manager.restorePermanent(PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE)));
             settings.setPinnedNode(manager.pinnedKey()); // forget a pin whose node left the list
-            NodeTester tester = new NodeTester(direct, testStamp, DnsCryptStamp.parse(Settings.DEFAULT_RESOLVER_STAMP_V6));
+            NodeTester tester = new NodeTester(hops, testStamp, DnsCryptStamp.parse(Settings.DEFAULT_RESOLVER_STAMP_V6));
             synchronized (lock) {
                 if (scope.isClosed()) {
                     return;
@@ -447,7 +450,7 @@ public class Filt3rVpnService extends VpnService {
             }
             Log.i(TAG, "start round done: " + manager.summary());
 
-            FailoverDialer viaNode = new FailoverDialer(manager, direct);
+            FailoverDialer viaNode = new FailoverDialer(manager, hops);
             NodeHealth health = new NodeHealth(manager, tester);
             manager.setFailureListener(health::onCurrentFailed);
             manager.setBlacklistListener((node, verifiedDead, wasCurrent, wasPinned, strikes) -> {
