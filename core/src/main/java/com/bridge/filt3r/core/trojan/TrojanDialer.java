@@ -7,10 +7,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.cert.CertificateException;
 
-import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -50,44 +47,23 @@ public final class TrojanDialer implements Dialer {
         this.tlsFactory = tlsFactory;
     }
 
-    /** @throws TrojanCertificateException if the server's certificate fails the check (never fixes itself) */
+    /** @throws NodeCertificateException if the server's certificate fails the check (never fixes itself) */
     @Override
     public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
             plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = plain.secure(tlsFactory, serverName, serverPort);
-            handshake(tls);
+            SSLSocket tls = plain.startTls(tlsFactory, serverName, serverPort);
             OutputStream out = tls.getOutputStream();
             out.write(request(address, port));
             out.flush();
             tls.setSoTimeout(0);
             return new TrojanLink(tls);
         } catch (IOException e) {
-            closeQuietly(plain);
+            plain.closeQuietly();
             throw e;
         }
-    }
-
-    private static void handshake(SSLSocket tls) throws IOException {
-        try {
-            tls.startHandshake();
-        } catch (SSLHandshakeException | SSLPeerUnverifiedException e) {
-            if (e instanceof SSLPeerUnverifiedException || failedOnCertificate(e)) {
-                throw new TrojanCertificateException(e);
-            }
-            throw e;
-        }
-    }
-
-    private static boolean failedOnCertificate(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof CertificateException) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** hex(SHA224(password)), CRLF, CONNECT request, CRLF. The payload follows as the stream. */
@@ -111,14 +87,6 @@ public final class TrojanDialer implements Dialer {
             return hex.toString().getBytes(StandardCharsets.US_ASCII);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-224 is part of every Java platform", e);
-        }
-    }
-
-    private static void closeQuietly(LinkSocket socket) {
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-            // already failing
         }
     }
 }

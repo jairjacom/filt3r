@@ -25,64 +25,44 @@ public final class ImportSkipText {
     /** One line per kind of skip or ignored option, or an empty string when there is nothing to say (unreadable entries are not named). */
     static String describe(Context context, ImportSkips skips) {
         StringBuilder out = new StringBuilder();
-        if (!skips.unsupported().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<String, Integer> e : skips.unsupported().entrySet()) {
-                parts.add(context.getString(R.string.import_skip_protocol, protocolName(e.getKey()), e.getValue()));
-            }
-            out.append(context.getString(R.string.import_skip_unsupported, String.join(", ", parts)));
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : skips.unsupported().entrySet()) {
+            parts.add(context.getString(R.string.import_skip_protocol, protocolName(e.getKey()), e.getValue()));
         }
-        if (!skips.refused().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<Reason, Integer> e : skips.refused().entrySet()) {
-                parts.add(context.getString(countText(e.getKey()), e.getValue()));
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(context.getString(R.string.import_skip_trojan, String.join(", ", parts)));
+        appendLine(context, out, R.string.import_skip_unsupported, parts);
+        for (Map.Entry<Reason, Integer> e : skips.refused().entrySet()) {
+            parts.add(context.getString(countText(e.getKey()), e.getValue()));
         }
-        if (!skips.refusedVless().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<VlessRejectedException.Reason, Integer> e : skips.refusedVless().entrySet()) {
-                parts.add(context.getString(countText(e.getKey()), e.getValue()));
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(context.getString(R.string.import_skip_vless, String.join(", ", parts)));
+        appendLine(context, out, R.string.import_skip_trojan, parts);
+        for (Map.Entry<VlessRejectedException.Reason, Integer> e : skips.refusedVless().entrySet()) {
+            parts.add(context.getString(countText(e.getKey()), e.getValue()));
         }
-        if (!skips.refusedVmess().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<VmessRejectedException.Reason, Integer> e : skips.refusedVmess().entrySet()) {
-                parts.add(context.getString(countText(e.getKey()), e.getValue()));
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(context.getString(R.string.import_skip_vmess, String.join(", ", parts)));
+        appendLine(context, out, R.string.import_skip_vless, parts);
+        for (Map.Entry<VmessRejectedException.Reason, Integer> e : skips.refusedVmess().entrySet()) {
+            parts.add(context.getString(countText(e.getKey()), e.getValue()));
         }
-        if (!skips.ignored().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignored().entrySet()) {
-                parts.add(context.getString(countText(e.getKey()), e.getValue()));
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(context.getString(R.string.import_skip_ignored, String.join(", ", parts)));
+        appendLine(context, out, R.string.import_skip_vmess, parts);
+        for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignored().entrySet()) {
+            parts.add(context.getString(countText(e.getKey()), e.getValue()));
         }
-        if (!skips.ignoredVmess().isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignoredVmess().entrySet()) {
-                parts.add(context.getString(countText(e.getKey()), e.getValue()));
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(context.getString(R.string.import_skip_vmess_ignored, String.join(", ", parts)));
+        appendLine(context, out, R.string.import_skip_ignored, parts);
+        for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignoredVmess().entrySet()) {
+            parts.add(context.getString(countText(e.getKey()), e.getValue()));
         }
+        appendLine(context, out, R.string.import_skip_vmess_ignored, parts);
         return out.toString();
+    }
+
+    /** Adds one line "header: part, part" and empties {@code parts}; adds nothing when there are no parts. */
+    private static void appendLine(Context context, StringBuilder out, int header, List<String> parts) {
+        if (parts.isEmpty()) {
+            return;
+        }
+        if (out.length() > 0) {
+            out.append('\n');
+        }
+        out.append(context.getString(header, String.join(", ", parts)));
+        parts.clear();
     }
 
     /** The sentence shown when the user tries to add one Trojan link that fails the rules. */
@@ -136,11 +116,11 @@ public final class ImportSkipText {
     /** The count phrase for a VLESS entry left out of a subscription import, with the count as its argument. */
     private static int countText(VlessRejectedException.Reason reason) {
         return switch (reason) {
-            case NO_TLS -> R.string.import_skip_vless_no_tls;
+            case NO_TLS -> R.string.import_skip_no_tls;
             case OTHER_TRANSPORT -> R.string.import_skip_transport;
             case FLOW -> R.string.import_skip_vless_flow;
             case ENCRYPTION -> R.string.import_skip_vless_encryption;
-            case EARLY_DATA -> R.string.import_skip_vless_early_data;
+            case EARLY_DATA -> R.string.import_skip_early_data;
             case INSECURE_CERTIFICATE -> R.string.import_skip_insecure;
             case NO_SERVER_NAME -> R.string.import_skip_no_server_name;
             case HOST_NAME -> R.string.import_skip_host_name;
@@ -150,11 +130,11 @@ public final class ImportSkipText {
     /** The count phrase for a VMess entry left out of a subscription import, with the count as its argument. */
     private static int countText(VmessRejectedException.Reason reason) {
         return switch (reason) {
-            case NO_TLS -> R.string.import_skip_vless_no_tls;
+            case NO_TLS -> R.string.import_skip_no_tls;
             case OTHER_TRANSPORT -> R.string.import_skip_transport;
             case ALTER_ID -> R.string.import_skip_vmess_alter_id;
             case CIPHER -> R.string.import_skip_vmess_cipher;
-            case EARLY_DATA -> R.string.import_skip_vless_early_data;
+            case EARLY_DATA -> R.string.import_skip_early_data;
             case INSECURE_CERTIFICATE -> R.string.import_skip_insecure;
             case NO_SERVER_NAME -> R.string.import_skip_no_server_name;
             case HOST_NAME -> R.string.import_skip_host_name;

@@ -40,6 +40,13 @@ class ImportSkipsTest {
     }
 
     @Test
+    void aCacheLineFromBeforeVmessDoesNotCallVmessUnsupported() {
+        ImportSkips back = ImportSkips.decode("u=vmess:7,hysteria2:2;r=;o=1");
+        assertEquals(Map.of("hysteria2", 2), back.unsupported());
+        assertEquals(3, back.total());
+    }
+
+    @Test
     void clashTrojanWithTransportOptionBlocksIsRefused() {
         String block = String.join("\n",
                 "proxies:",

@@ -4,10 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
-import java.security.cert.CertificateException;
 
-import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -60,15 +57,14 @@ public final class VlessDialer implements Dialer {
         this.wsPath = node.wsPath;
     }
 
-    /** @throws VlessCertificateException if the server's certificate fails the check (never fixes itself) */
+    /** @throws NodeCertificateException if the server's certificate fails the check (never fixes itself) */
     @Override
     public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
             plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = plain.secure(tlsFactory, serverName, serverPort);
-            handshake(tls);
+            SSLSocket tls = plain.startTls(tlsFactory, serverName, serverPort);
             WebSocketConnection ws = webSocket
                     ? WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath) : null;
             OutputStream out = ws == null ? tls.getOutputStream() : ws.out();
@@ -77,29 +73,9 @@ public final class VlessDialer implements Dialer {
             tls.setSoTimeout(0);
             return new VlessLink(tls, ws);
         } catch (IOException e) {
-            closeQuietly(plain);
+            plain.closeQuietly();
             throw e;
         }
-    }
-
-    private static void handshake(SSLSocket tls) throws IOException {
-        try {
-            tls.startHandshake();
-        } catch (SSLHandshakeException | SSLPeerUnverifiedException e) {
-            if (e instanceof SSLPeerUnverifiedException || failedOnCertificate(e)) {
-                throw new VlessCertificateException(e);
-            }
-            throw e;
-        }
-    }
-
-    private static boolean failedOnCertificate(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof CertificateException) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The request header; the payload follows as the stream. The destination is always an IP address. */
@@ -115,13 +91,5 @@ public final class VlessDialer implements Dialer {
         out.write(ip.length == 4 ? ATYP_IPV4 : ATYP_IPV6);
         out.writeBytes(ip);
         return out.toByteArray();
-    }
-
-    private static void closeQuietly(LinkSocket socket) {
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-            // already failing
-        }
     }
 }

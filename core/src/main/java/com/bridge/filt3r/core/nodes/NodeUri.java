@@ -16,6 +16,9 @@ public final class NodeUri {
 
     private static final Pattern SCHEME = Pattern.compile("[a-z][a-z0-9+.-]{0,15}");
 
+    /** The longest node link any protocol accepts; the backup reader allows the same length, so a node that was accepted can be restored. */
+    public static final int MAX_LINK = 4096;
+
     private NodeUri() {
     }
 

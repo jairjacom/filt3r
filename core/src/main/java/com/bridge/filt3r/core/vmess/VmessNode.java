@@ -18,6 +18,7 @@ import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.nodes.WebSocketOptions;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.subscription.MiniJson;
@@ -31,8 +32,6 @@ import com.bridge.filt3r.core.vmess.VmessRejectedException.Reason;
  * object's fields.
  */
 public final class VmessNode extends Node {
-
-    private static final int MAX_LINK = 4096;
 
     /** The user id in lower case, canonical 8-4-4-4-12 form. */
     public final String uuid;
@@ -75,7 +74,7 @@ public final class VmessNode extends Node {
      */
     public static VmessNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > MAX_LINK) {
+        if (s.length() > NodeUri.MAX_LINK) {
             throw new IllegalArgumentException("link too long");
         }
         if (!s.regionMatches(true, 0, "vmess://", 0, 8)) {
@@ -126,6 +125,19 @@ public final class VmessNode extends Node {
                 || port > 65535) {
             throw new IllegalArgumentException("bad uuid or host, or bad port");
         }
+        VmessCipher cipher = refuseUnusable(host, options);
+        String serverName = serverNameOf(options);
+        boolean webSocket = options.getOrDefault("net", "").equalsIgnoreCase("ws");
+        String wsHost = webSocket ? WebSocketOptions.host(options.get("host")) : "";
+        String wsPath = webSocket ? WebSocketOptions.path(options.get("path")) : "";
+        boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
+        boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
+        return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost, wsPath,
+                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+    }
+
+    /** Throws the first refusal that applies, in the documented order, up to the host name; returns the cipher. */
+    private static VmessCipher refuseUnusable(String host, Map<String, String> options) {
         if (usesOtherTransport(options)) {
             throw new VmessRejectedException(Reason.OTHER_TRANSPORT);
         }
@@ -151,6 +163,11 @@ public final class VmessNode extends Node {
         if (IpLiteral.parse(host) == null) {
             throw new VmessRejectedException(Reason.HOST_NAME);
         }
+        return cipher;
+    }
+
+    /** The name the certificate is checked against: sni, else host. */
+    private static String serverNameOf(Map<String, String> options) {
         String serverName = options.getOrDefault("sni", "");
         if (serverName.isEmpty()) {
             serverName = options.getOrDefault("host", "");
@@ -158,13 +175,7 @@ public final class VmessNode extends Node {
         if (!NodeText.isServerName(serverName)) {
             throw new VmessRejectedException(Reason.NO_SERVER_NAME);
         }
-        boolean webSocket = options.getOrDefault("net", "").equalsIgnoreCase("ws");
-        String wsHost = webSocket ? WebSocketOptions.host(options.get("host")) : "";
-        String wsPath = webSocket ? WebSocketOptions.path(options.get("path")) : "";
-        boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
-        boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
-        return new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost, wsPath,
-                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+        return serverName;
     }
 
     @Override

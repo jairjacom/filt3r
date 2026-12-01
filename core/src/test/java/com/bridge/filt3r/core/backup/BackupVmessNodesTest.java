@@ -52,4 +52,24 @@ class BackupVmessNodesTest {
         assertThrows(IllegalArgumentException.class, () -> BackupFormat.parse(
                 "{\"app\":\"filt3r\",\"format\":1,\"manual_nodes\":[\"vmess://!!!\"]}"));
     }
+
+    @Test
+    void aWebSocketLinkLongerThanTheUrlCapStillRestores() {
+        String longLink = NodeUri.parse(link("203.0.113.5", ",\"net\":\"ws\",\"path\":\"/" + "a".repeat(2500) + "\"")).toUri();
+        BackupFormat.Backup b = new BackupFormat.Backup();
+        b.manualNodes.add(longLink);
+
+        BackupFormat.Backup read = BackupFormat.parse(BackupFormat.write(b, "test"));
+
+        assertEquals(List.of(longLink), read.manualNodes);
+    }
+
+    @Test
+    void aBackupFromBeforeVmessStillRestores() {
+        BackupFormat.Backup read = BackupFormat.parse(
+                "{\"app\":\"filt3r\",\"format\":1,\"manual_nodes\":[\"" + SS + "\"]}");
+
+        assertEquals(List.of(SS), read.manualNodes);
+        assertEquals(0, read.manualNodesSkipped);
+    }
 }

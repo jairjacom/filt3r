@@ -4,12 +4,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.security.SecureRandom;
-import java.security.cert.CertificateException;
 import java.util.Random;
 import java.util.function.LongSupplier;
 
-import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -68,15 +65,14 @@ public final class VmessDialer implements Dialer {
         this.epochSeconds = epochSeconds;
     }
 
-    /** @throws VmessCertificateException if the server's certificate fails the check (never fixes itself) */
+    /** @throws NodeCertificateException if the server's certificate fails the check (never fixes itself) */
     @Override
     public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
             plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = plain.secure(tlsFactory, serverName, serverPort);
-            handshake(tls);
+            SSLSocket tls = plain.startTls(tlsFactory, serverName, serverPort);
             WebSocketConnection ws = webSocket
                     ? WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath) : null;
             VmessSession session = new VmessSession(cmdKey, cipher, random);
@@ -86,36 +82,8 @@ public final class VmessDialer implements Dialer {
             tls.setSoTimeout(0);
             return new VmessLink(tls, ws, session);
         } catch (IOException e) {
-            closeQuietly(plain);
+            plain.closeQuietly();
             throw e;
-        }
-    }
-
-    private static void handshake(SSLSocket tls) throws IOException {
-        try {
-            tls.startHandshake();
-        } catch (SSLHandshakeException | SSLPeerUnverifiedException e) {
-            if (e instanceof SSLPeerUnverifiedException || failedOnCertificate(e)) {
-                throw new VmessCertificateException(e);
-            }
-            throw e;
-        }
-    }
-
-    private static boolean failedOnCertificate(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof CertificateException) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static void closeQuietly(LinkSocket socket) {
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-            // already failing
         }
     }
 }

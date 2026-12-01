@@ -31,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -324,7 +325,7 @@ class VlessDialerTest {
             link.out().write("hello".getBytes(StandardCharsets.US_ASCII));
             link.out().flush();
             IOException e = assertThrows(IOException.class, () -> link.in().read());
-            assertFalse(e instanceof VlessCertificateException);
+            assertFalse(e instanceof NodeCertificateException);
         }
     }
 
@@ -334,7 +335,7 @@ class VlessDialerTest {
         Dialer dialer = new VlessDialer(node(tlsServer.getLocalPort(), "vless.test"), loopbackTransport(),
                 platformDefault());
 
-        assertThrows(VlessCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
+        assertThrows(NodeCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
     }
 
     @Test
@@ -343,7 +344,7 @@ class VlessDialerTest {
         Dialer dialer = new VlessDialer(node(tlsServer.getLocalPort(), "other.test"), loopbackTransport(),
                 trustingTestCertificate());
 
-        assertThrows(VlessCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
+        assertThrows(NodeCertificateException.class, () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
     }
 
     @Test
@@ -363,6 +364,6 @@ class VlessDialerTest {
 
         IOException e = assertThrows(IOException.class,
                 () -> dialer.dial(IpLiteral.parse("93.184.216.34"), 443, 5000));
-        assertFalse(e instanceof VlessCertificateException);
+        assertFalse(e instanceof NodeCertificateException);
     }
 }

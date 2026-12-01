@@ -257,7 +257,7 @@ public final class BackupFormat {
         }
         if (root.get("manual_nodes") != null) {
             for (Object o : asList(root.get("manual_nodes"), "manual_nodes", MAX_NODES)) {
-                String uri = asString(o, "manual_nodes", MAX_URL);
+                String uri = asString(o, "manual_nodes", NodeUri.MAX_LINK);
                 try {
                     if (IpLiteral.parse(NodeUri.parse(uri).host) == null) {
                         throw new IllegalArgumentException("manual_nodes");

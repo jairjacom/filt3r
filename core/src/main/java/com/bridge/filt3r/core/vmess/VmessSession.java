@@ -61,6 +61,15 @@ final class VmessSession {
 
     /** Authentication id, sealed length, nonce and sealed header, ready to send before the first chunk. */
     byte[] requestHeader(InetAddress destination, int port, long epochSeconds) throws IOException {
+        byte[] plain = plainHeader(destination, port);
+        byte[] eauid = authId(epochSeconds);
+        byte[] nonce = new byte[HEADER_NONCE];
+        random.nextBytes(nonce);
+        return seal(eauid, nonce, plain);
+    }
+
+    /** The request header fields followed by their FNV-1a check. */
+    private byte[] plainHeader(InetAddress destination, int port) {
         byte[] ip = destination.getAddress();
         ByteArrayOutputStream h = new ByteArrayOutputStream(64);
         h.write(VERSION);
@@ -82,7 +91,11 @@ final class VmessSession {
         plain[fields.length + 1] = (byte) (fnv >>> 16);
         plain[fields.length + 2] = (byte) (fnv >>> 8);
         plain[fields.length + 3] = (byte) fnv;
+        return plain;
+    }
 
+    /** The encrypted authentication id: time, 4 random bytes and a CRC32, sealed with the AES-ECB id key. */
+    private byte[] authId(long epochSeconds) throws IOException {
         byte[] auth = new byte[16];
         for (int i = 0; i < 8; i++) {
             auth[i] = (byte) (epochSeconds >>> (56 - 8 * i));
@@ -97,16 +110,16 @@ final class VmessSession {
         auth[13] = (byte) (c >>> 16);
         auth[14] = (byte) (c >>> 8);
         auth[15] = (byte) c;
-        byte[] eauid = aesEcb(kdf(16, cmdKey, ascii("AES Auth ID Encryption")), auth);
+        return aesEcb(kdf(16, cmdKey, ascii("AES Auth ID Encryption")), auth);
+    }
 
-        byte[] nonce = new byte[HEADER_NONCE];
-        random.nextBytes(nonce);
+    /** The wire bytes: authentication id, sealed length, nonce, sealed header. */
+    private byte[] seal(byte[] eauid, byte[] nonce, byte[] plain) throws IOException {
         byte[] lengthPlain = {(byte) (plain.length >> 8), (byte) plain.length};
         byte[] sealedLength = gcm(true, kdf(16, cmdKey, ascii("VMess Header AEAD Key_Length"), eauid, nonce),
                 kdf(12, cmdKey, ascii("VMess Header AEAD Nonce_Length"), eauid, nonce), eauid, lengthPlain);
         byte[] sealedHeader = gcm(true, kdf(16, cmdKey, ascii("VMess Header AEAD Key"), eauid, nonce),
                 kdf(12, cmdKey, ascii("VMess Header AEAD Nonce"), eauid, nonce), eauid, plain);
-
         byte[] out = new byte[eauid.length + sealedLength.length + nonce.length + sealedHeader.length];
         int at = 0;
         for (byte[] part : new byte[][] {eauid, sealedLength, nonce, sealedHeader}) {
@@ -196,9 +209,14 @@ final class VmessSession {
         }
 
         private int run(int mode, byte[] in, int off, int len, byte[] out, int outOff) throws IOException {
+            // The counter is 16 bits on the wire. Receiving wraps with the server; sending stops instead, because
+            // a repeated nonce under one key breaks AES-GCM and ChaCha20-Poly1305. The caller reconnects.
+            if (mode == Cipher.ENCRYPT_MODE && counter > 0xFFFF) {
+                throw new IOException("vmess: 65536 chunks sent on one connection, the nonce would repeat");
+            }
             nonce[0] = (byte) (counter >> 8);
             nonce[1] = (byte) counter;
-            counter = (counter + 1) & 0xFFFF;
+            counter++;
             try {
                 cipher.init(mode, key, chacha ? new IvParameterSpec(nonce) : new GCMParameterSpec(TAG * 8, nonce));
                 return cipher.doFinal(in, off, len, out, outOff);

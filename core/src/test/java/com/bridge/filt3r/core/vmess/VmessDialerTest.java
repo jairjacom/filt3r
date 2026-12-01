@@ -33,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.nodes.PermanentNodeException;
 import com.bridge.filt3r.core.socks.Dialer;
@@ -304,7 +305,7 @@ class VmessDialerTest {
         CompletableFuture<Seen> seen = startServer(VmessCipher.AES_128_GCM, 0, new CompletableFuture<>());
         VmessDialer d = dialer(nodeFor("auto"), (SSLSocketFactory) SSLSocketFactory.getDefault());
 
-        assertThrows(VmessCertificateException.class, () -> d.dial(InetAddress.getByName("203.0.113.9"), 80, 5000));
+        assertThrows(NodeCertificateException.class, () -> d.dial(InetAddress.getByName("203.0.113.9"), 80, 5000));
         assertThrows(ExecutionException.class, () -> seen.get(5, TimeUnit.SECONDS));
     }
 

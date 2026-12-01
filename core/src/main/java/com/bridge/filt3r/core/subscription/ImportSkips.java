@@ -142,7 +142,11 @@ public final class ImportSkips {
         return sum;
     }
 
-    /** One line that {@link #decode} reads back, for the subscription cache file. */
+    /**
+     * One line that {@link #decode} reads back, for the subscription cache file. Sections: u unsupported protocols,
+     * r Trojan refusals, v VLESS refusals, i VLESS ignored options, w VMess refusals, j VMess ignored options,
+     * o other entries.
+     */
     public String encode() {
         StringBuilder out = new StringBuilder("u=");
         boolean first = true;
@@ -158,13 +162,18 @@ public final class ImportSkips {
         return out.append(";o=").append(other).toString();
     }
 
-    private static void appendCounts(StringBuilder out, String key, Map<? extends Enum<?>, Integer> counts) {
+    private static void appendCounts(StringBuilder out, String key, Map<?, Integer> counts) {
         out.append(key);
         boolean first = true;
-        for (Map.Entry<? extends Enum<?>, Integer> e : counts.entrySet()) {
-            out.append(first ? "" : ",").append(e.getKey().name()).append(':').append(e.getValue());
+        for (Map.Entry<?, Integer> e : counts.entrySet()) {
+            out.append(first ? "" : ",").append(e.getKey()).append(':').append(e.getValue());
             first = false;
         }
+    }
+
+    /** The one-letter keys {@link #encode} writes, except "o=" (the count of other entries). */
+    private static boolean isSectionKey(char c) {
+        return c == 'u' || c == 'r' || c == 'v' || c == 'i' || c == 'w' || c == 'j';
     }
 
     /** Reads {@link #encode} output; anything it does not understand is ignored, never an error. */
@@ -175,7 +184,7 @@ public final class ImportSkips {
                 skips.other = count(section.substring(2));
                 continue;
             }
-            if (section.length() < 2 || section.charAt(1) != '=' || "urvijw".indexOf(section.charAt(0)) < 0) {
+            if (section.length() < 2 || section.charAt(1) != '=' || !isSectionKey(section.charAt(0))) {
                 continue;
             }
             char key = section.charAt(0);
@@ -187,7 +196,9 @@ public final class ImportSkips {
                 String name = item.substring(0, colon);
                 int n = count(item.substring(colon + 1));
                 if (key == 'u') {
-                    if (SCHEME.matcher(name).matches() && n > 0 && skips.unsupported.size() < MAX_SCHEMES) {
+                    // VMess was counted as unsupported by older versions; a saved line must not say so now
+                    if (SCHEME.matcher(name).matches() && !name.equals("vmess") && n > 0
+                            && skips.unsupported.size() < MAX_SCHEMES) {
                         skips.unsupported.put(name, n);
                     }
                 } else if (n > 0) {
