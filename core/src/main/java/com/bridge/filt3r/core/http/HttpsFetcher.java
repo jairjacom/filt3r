@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -68,7 +69,7 @@ public final class HttpsFetcher {
      */
     public void cancel() {
         cancelled = true;
-        List<Closeable> toClose = new java.util.ArrayList<>(active);
+        List<Closeable> toClose = new ArrayList<>(active);
         if (toClose.isEmpty()) {
             return;
         }
