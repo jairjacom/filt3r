@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import com.bridge.filt3r.core.vmess.VmessCipher;
 import com.bridge.filt3r.core.vmess.VmessNode;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 
 /** VMess entries in the three subscription shapes: link lines, base64 link lines and Clash YAML. */
 class SubscriptionParserVmessTest {
@@ -121,5 +122,29 @@ class SubscriptionParserVmessTest {
         assertEquals("cdn.example.org", a.wsHost);
         assertEquals("/block", ((VmessNode) r.nodes.get(1)).wsPath);
         assertEquals(1, r.skips.total(), "the early-data entry");
+    }
+
+    @Test
+    void refusalsAndIgnoredOptionsAreCountedPerProtocolAndSurviveTheCacheLine() {
+        String legacy = vmess("203.0.113.12", ",\"aid\":\"2\"");
+        String withOptions = vmess("203.0.113.13", ",\"fp\":\"chrome\",\"alpn\":\"h2\"");
+        String withFingerprint = vmess("203.0.113.14", ",\"fp\":\"firefox\"");
+
+        SubscriptionParser.Result r = SubscriptionParser.parse(
+                String.join("\n", NO_TLS, GRPC, legacy, withOptions, withFingerprint));
+
+        assertEquals(2, r.nodes.size());
+        assertEquals(3, r.skips.total());
+        assertEquals(1, r.skips.refusedVmess().get(VmessRejectedException.Reason.NO_TLS));
+        assertEquals(1, r.skips.refusedVmess().get(VmessRejectedException.Reason.OTHER_TRANSPORT));
+        assertEquals(1, r.skips.refusedVmess().get(VmessRejectedException.Reason.ALTER_ID));
+        assertEquals(2, r.skips.ignoredVmess().get(ImportSkips.IgnoredOption.FINGERPRINT));
+        assertEquals(1, r.skips.ignoredVmess().get(ImportSkips.IgnoredOption.ALPN));
+        assertTrue(r.skips.refusedVless().isEmpty() && r.skips.ignored().isEmpty(), "VLESS counts stay separate");
+
+        ImportSkips back = ImportSkips.decode(r.skips.encode());
+        assertEquals(r.skips.refusedVmess(), back.refusedVmess());
+        assertEquals(r.skips.ignoredVmess(), back.ignoredVmess());
+        assertEquals(3, back.total());
     }
 }

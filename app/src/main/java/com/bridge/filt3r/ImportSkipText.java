@@ -14,8 +14,8 @@ import java.util.Map;
 
 /**
  * The words for what an import left out or ignored: the skip counts of a subscription as short lines
- * (unsupported protocols by name, Trojan and VLESS refusals by reason, ignored VLESS options), and the
- * sentence for one refused Trojan or VLESS link.
+ * (unsupported protocols by name, Trojan, VLESS and VMess refusals by reason, ignored VLESS and VMess options), and
+ * the sentence for one refused Trojan, VLESS or VMess link.
  */
 public final class ImportSkipText {
 
@@ -52,6 +52,16 @@ public final class ImportSkipText {
             }
             out.append(context.getString(R.string.import_skip_vless, String.join(", ", parts)));
         }
+        if (!skips.refusedVmess().isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<VmessRejectedException.Reason, Integer> e : skips.refusedVmess().entrySet()) {
+                parts.add(context.getString(countText(e.getKey()), e.getValue()));
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(context.getString(R.string.import_skip_vmess, String.join(", ", parts)));
+        }
         if (!skips.ignored().isEmpty()) {
             List<String> parts = new ArrayList<>();
             for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignored().entrySet()) {
@@ -61,6 +71,16 @@ public final class ImportSkipText {
                 out.append('\n');
             }
             out.append(context.getString(R.string.import_skip_ignored, String.join(", ", parts)));
+        }
+        if (!skips.ignoredVmess().isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<ImportSkips.IgnoredOption, Integer> e : skips.ignoredVmess().entrySet()) {
+                parts.add(context.getString(countText(e.getKey()), e.getValue()));
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(context.getString(R.string.import_skip_vmess_ignored, String.join(", ", parts)));
         }
         return out.toString();
     }
@@ -127,6 +147,20 @@ public final class ImportSkipText {
         };
     }
 
+    /** The count phrase for a VMess entry left out of a subscription import, with the count as its argument. */
+    private static int countText(VmessRejectedException.Reason reason) {
+        return switch (reason) {
+            case NO_TLS -> R.string.import_skip_vless_no_tls;
+            case OTHER_TRANSPORT -> R.string.import_skip_transport;
+            case ALTER_ID -> R.string.import_skip_vmess_alter_id;
+            case CIPHER -> R.string.import_skip_vmess_cipher;
+            case EARLY_DATA -> R.string.import_skip_vless_early_data;
+            case INSECURE_CERTIFICATE -> R.string.import_skip_insecure;
+            case NO_SERVER_NAME -> R.string.import_skip_no_server_name;
+            case HOST_NAME -> R.string.import_skip_host_name;
+        };
+    }
+
     private static int countText(ImportSkips.IgnoredOption option) {
         return switch (option) {
             case FINGERPRINT -> R.string.import_skip_fingerprint;
@@ -136,6 +170,6 @@ public final class ImportSkipText {
 
     /** "hysteria2" becomes "HYSTERIA2"; protocol names are not translated. */
     private static String protocolName(String scheme) {
-        return scheme.equals("vmess") ? "VMess" : scheme.toUpperCase(Locale.ROOT);
+        return scheme.toUpperCase(Locale.ROOT);
     }
 }

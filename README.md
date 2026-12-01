@@ -1,15 +1,16 @@
 # filt3r
 
-An Android VPN app that filters DNS and sends your traffic through a Shadowsocks, Trojan or VLESS node.
+An Android VPN app that filters DNS and sends your traffic through a Shadowsocks, Trojan, VLESS or VMess node.
 
 - **DNS filtering.** 21 block lists (1Hosts, StevenBlack, AdAway, Hagezi, oisd and others, each with its own
   switch), your own allow and block rules, and an optional IP blocklist. Blocked names are answered with a
   local address (127.0.0.1 or ::1).
 - **Encrypted DNS.** DNSCrypt or DNS-over-HTTPS, with the queries sent through the tunnel.
-- **Shadowsocks, Trojan and VLESS tunnel.** Add nodes from `ss://`, `trojan://` or `vless://` links or a Clash
-  or plain subscription (SIP008 for Shadowsocks). Trojan and VLESS nodes need a certificate the phone can check;
-  VLESS works over TLS on TCP or WebSocket. The app tests them, picks the fastest, switches when the current
-  one dies and retries blacklisted ones later.
+- **Shadowsocks, Trojan, VLESS and VMess tunnel.** Add nodes from `ss://`, `trojan://`, `vless://` or `vmess://`
+  links or a Clash or plain subscription (SIP008 for Shadowsocks). Trojan, VLESS and VMess nodes need a
+  certificate the phone can check; VLESS and VMess work over TLS on TCP or WebSocket. VMess also needs the
+  phone's clock to be within 90 seconds of true time. The app tests the nodes, picks the fastest, switches when
+  the current one dies and retries blacklisted ones later.
 - **Failure mode.** Block all traffic when no node works, or connect directly. Your choice.
 - **Exempt apps.** Pick apps that bypass the VPN.
 - **Local only.** No account, no analytics. The log (DNS queries and app connections) is off by default and stays on the phone.
@@ -38,7 +39,7 @@ Settings > About.
 
 ## Privacy
 
-filt3r sends no data to its author. It talks to your Shadowsocks, Trojan and VLESS nodes, your DNS resolver, and the
+filt3r sends no data to its author. It talks to your Shadowsocks, Trojan, VLESS and VMess nodes, your DNS resolver, and the
 subscription and block-list URLs you configure. Block lists are downloaded through your node, so the
 servers hosting them see the node's address, not yours. All block lists start switched off.
 

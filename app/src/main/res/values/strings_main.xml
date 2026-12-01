@@ -260,7 +260,7 @@
     <string name="nodes_state_no_answer_yet">No answer yet</string>
     <string name="nodes_state_not_tested">Not tested</string>
     <string name="nodes_filter_mine">Mine</string>
-    <string name="nodes_none_added">You have not added a node yet. Copy an ss://, trojan:// or vless:// link and tap + to add one.</string>
+    <string name="nodes_none_added">You have not added a node yet. Copy an ss://, trojan://, vless:// or vmess:// link and tap + to add one.</string>
     <string name="nodes_close_details">Close details</string>
     <string name="nodes_detail_address">Address</string>
     <string name="nodes_detail_status">Status</string>
@@ -278,6 +278,8 @@
     <string name="nodes_protocol_vless_ws">VLESS/WS</string>
     <string name="nodes_said_protocol_vless_ws">VLESS over WebSocket</string>
     <string name="nodes_protocol_vmess">VMess</string>
+    <string name="nodes_protocol_vmess_ws">VMess/WS</string>
+    <string name="nodes_said_protocol_vmess_ws">VMess over WebSocket</string>
     <string name="nodes_said_protocol_ss">Shadowsocks</string>
     <string name="nodes_sub">Sub %1$d</string>
     <string name="nodes_close">Close</string>
@@ -289,13 +291,13 @@
     <string name="nodes_updating">Updating subscriptions...</string>
     <string name="nodes_update_failed">A subscription could not be updated. Settings &gt; Connection shows why.</string>
     <string name="nodes_update_not_possible">Not possible now (tunnel off, no subscription, or already updating).</string>
-    <string name="link_import_none">Nothing to add: the shared text has no ss://, trojan:// or vless:// node link or https:// subscription address.</string>
+    <string name="link_import_none">Nothing to add: the shared text has no ss://, trojan://, vless:// or vmess:// node link or https:// subscription address.</string>
     <string name="link_import_sub_title">Add this subscription?</string>
     <string name="link_import_sub_message">Nodes will come from %1$s, saved as subscription %2$d. The full address is not shown. filt3r loads it through the VPN, so the site sees your node, not you.</string>
     <string name="link_import_sub_added">Subscription %1$d saved. Its nodes load the next time you connect or restart.</string>
     <string name="link_import_sub_duplicate">That subscription is already saved.</string>
     <string name="link_import_sub_full">All subscription slots are in use. Clear one in Settings, then share the link again.</string>
-    <string name="nodes_add_clipboard_empty">The clipboard holds no ss://, trojan:// or vless:// link. Copy a node link, then tap + again.</string>
+    <string name="nodes_add_clipboard_empty">The clipboard holds no ss://, trojan://, vless:// or vmess:// link. Copy a node link, then tap + again.</string>
     <string name="nodes_add_bad">That is not a usable node link: %1$s</string>
     <string name="nodes_add_hostname">This node uses a host name. Only IP addresses work for added nodes, because a name lookup would happen outside the VPN.</string>
     <string name="nodes_add_title">Add this node?</string>
@@ -337,6 +339,10 @@
     <string name="import_skip_ignored">VLESS options not used (the nodes still work): %1$s</string>
     <string name="import_skip_fingerprint">%1$d with a TLS fingerprint</string>
     <string name="import_skip_alpn">%1$d with ALPN protocols</string>
+    <string name="import_skip_vmess">VMess nodes skipped: %1$s</string>
+    <string name="import_skip_vmess_alter_id">%1$d with an alterId other than 0</string>
+    <string name="import_skip_vmess_cipher">%1$d with a data cipher that is not supported</string>
+    <string name="import_skip_vmess_ignored">VMess options not used (the nodes still work): %1$s</string>
     <string name="import_skip_protocol">%1$s %2$d</string>
     <string name="nodes_add_action">Add</string>
     <string name="nodes_added">Node added. It is tested and ranked like the others.</string>

@@ -12,11 +12,13 @@ import com.bridge.filt3r.core.trojan.TrojanRejectedException.Reason;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.vless.VlessNode;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
+import com.bridge.filt3r.core.vmess.VmessNode;
+import com.bridge.filt3r.core.vmess.VmessRejectedException;
 
 /**
  * The entries of one import that were left out, and why: protocols we do not support (by scheme name),
- * the reasons a Trojan or VLESS entry is refused, and entries that are simply unusable; plus the options of
- * kept VLESS nodes that are ignored. Subscription text is
+ * the reasons a Trojan, VLESS or VMess entry is refused, and entries that are simply unusable; plus the options
+ * of kept VLESS and VMess nodes that are ignored. Subscription text is
  * untrusted, so only a few scheme names are kept; the rest count as unusable.
  */
 public final class ImportSkips {
@@ -28,7 +30,10 @@ public final class ImportSkips {
     private final Map<Reason, Integer> refused = new EnumMap<>(Reason.class);
     private final Map<VlessRejectedException.Reason, Integer> refusedVless =
             new EnumMap<>(VlessRejectedException.Reason.class);
+    private final Map<VmessRejectedException.Reason, Integer> refusedVmess =
+            new EnumMap<>(VmessRejectedException.Reason.class);
     private final Map<IgnoredOption, Integer> ignored = new EnumMap<>(IgnoredOption.class);
+    private final Map<IgnoredOption, Integer> ignoredVmess = new EnumMap<>(IgnoredOption.class);
     private int other;
 
     /** An option of an accepted node that is read and dropped: the node still works. */
@@ -42,6 +47,8 @@ public final class ImportSkips {
             refused.merge(((TrojanRejectedException) e).reason(), 1, Integer::sum);
         } else if (e instanceof VlessRejectedException) {
             refusedVless.merge(((VlessRejectedException) e).reason(), 1, Integer::sum);
+        } else if (e instanceof VmessRejectedException) {
+            refusedVmess.merge(((VmessRejectedException) e).reason(), 1, Integer::sum);
         } else {
             other++;
         }
@@ -65,12 +72,19 @@ public final class ImportSkips {
     void recordAccepted(Node node) {
         if (node instanceof VlessNode) {
             VlessNode v = (VlessNode) node;
-            if (v.ignoredFingerprint) {
-                ignored.merge(IgnoredOption.FINGERPRINT, 1, Integer::sum);
-            }
-            if (v.ignoredAlpn) {
-                ignored.merge(IgnoredOption.ALPN, 1, Integer::sum);
-            }
+            countIgnored(ignored, v.ignoredFingerprint, v.ignoredAlpn);
+        } else if (node instanceof VmessNode) {
+            VmessNode v = (VmessNode) node;
+            countIgnored(ignoredVmess, v.ignoredFingerprint, v.ignoredAlpn);
+        }
+    }
+
+    private static void countIgnored(Map<IgnoredOption, Integer> into, boolean fingerprint, boolean alpn) {
+        if (fingerprint) {
+            into.merge(IgnoredOption.FINGERPRINT, 1, Integer::sum);
+        }
+        if (alpn) {
+            into.merge(IgnoredOption.ALPN, 1, Integer::sum);
         }
     }
 
@@ -89,12 +103,22 @@ public final class ImportSkips {
         return Collections.unmodifiableMap(refusedVless);
     }
 
+    /** VMess entries refused (see .scratch/vmess/spec.md), by reason. */
+    public Map<VmessRejectedException.Reason, Integer> refusedVmess() {
+        return Collections.unmodifiableMap(refusedVmess);
+    }
+
     /**
      * Options of kept VLESS nodes that we read but do not act on, by option. Not skipped entries, so not in
      * {@link #total}. Saved in the subscription cache line; each subscription update replaces them.
      */
     public Map<IgnoredOption, Integer> ignored() {
         return Collections.unmodifiableMap(ignored);
+    }
+
+    /** Options of kept VMess nodes that we read but do not act on, by option; counted like {@link #ignored}. */
+    public Map<IgnoredOption, Integer> ignoredVmess() {
+        return Collections.unmodifiableMap(ignoredVmess);
     }
 
     public int other() {
@@ -112,6 +136,9 @@ public final class ImportSkips {
         for (int n : refusedVless.values()) {
             sum += n;
         }
+        for (int n : refusedVmess.values()) {
+            sum += n;
+        }
         return sum;
     }
 
@@ -123,25 +150,21 @@ public final class ImportSkips {
             out.append(first ? "" : ",").append(e.getKey()).append(':').append(e.getValue());
             first = false;
         }
-        out.append(";r=");
-        first = true;
-        for (Map.Entry<Reason, Integer> e : refused.entrySet()) {
-            out.append(first ? "" : ",").append(e.getKey().name()).append(':').append(e.getValue());
-            first = false;
-        }
-        out.append(";v=");
-        first = true;
-        for (Map.Entry<VlessRejectedException.Reason, Integer> e : refusedVless.entrySet()) {
-            out.append(first ? "" : ",").append(e.getKey().name()).append(':').append(e.getValue());
-            first = false;
-        }
-        out.append(";i=");
-        first = true;
-        for (Map.Entry<IgnoredOption, Integer> e : ignored.entrySet()) {
-            out.append(first ? "" : ",").append(e.getKey().name()).append(':').append(e.getValue());
-            first = false;
-        }
+        appendCounts(out, ";r=", refused);
+        appendCounts(out, ";v=", refusedVless);
+        appendCounts(out, ";i=", ignored);
+        appendCounts(out, ";w=", refusedVmess);
+        appendCounts(out, ";j=", ignoredVmess);
         return out.append(";o=").append(other).toString();
+    }
+
+    private static void appendCounts(StringBuilder out, String key, Map<? extends Enum<?>, Integer> counts) {
+        out.append(key);
+        boolean first = true;
+        for (Map.Entry<? extends Enum<?>, Integer> e : counts.entrySet()) {
+            out.append(first ? "" : ",").append(e.getKey().name()).append(':').append(e.getValue());
+            first = false;
+        }
     }
 
     /** Reads {@link #encode} output; anything it does not understand is ignored, never an error. */
@@ -152,12 +175,10 @@ public final class ImportSkips {
                 skips.other = count(section.substring(2));
                 continue;
             }
-            boolean isUnsupported = section.startsWith("u=");
-            boolean isVless = section.startsWith("v=");
-            boolean isIgnored = section.startsWith("i=");
-            if (!isUnsupported && !isVless && !isIgnored && !section.startsWith("r=")) {
+            if (section.length() < 2 || section.charAt(1) != '=' || "urvijw".indexOf(section.charAt(0)) < 0) {
                 continue;
             }
+            char key = section.charAt(0);
             for (String item : section.substring(2).split(",")) {
                 int colon = item.indexOf(':');
                 if (colon <= 0) {
@@ -165,18 +186,18 @@ public final class ImportSkips {
                 }
                 String name = item.substring(0, colon);
                 int n = count(item.substring(colon + 1));
-                if (isUnsupported) {
+                if (key == 'u') {
                     if (SCHEME.matcher(name).matches() && n > 0 && skips.unsupported.size() < MAX_SCHEMES) {
                         skips.unsupported.put(name, n);
                     }
                 } else if (n > 0) {
                     try {
-                        if (isVless) {
-                            skips.refusedVless.put(VlessRejectedException.Reason.valueOf(name), n);
-                        } else if (isIgnored) {
-                            skips.ignored.put(IgnoredOption.valueOf(name), n);
-                        } else {
-                            skips.refused.put(Reason.valueOf(name), n);
+                        switch (key) {
+                            case 'r' -> skips.refused.put(Reason.valueOf(name), n);
+                            case 'v' -> skips.refusedVless.put(VlessRejectedException.Reason.valueOf(name), n);
+                            case 'i' -> skips.ignored.put(IgnoredOption.valueOf(name), n);
+                            case 'w' -> skips.refusedVmess.put(VmessRejectedException.Reason.valueOf(name), n);
+                            default -> skips.ignoredVmess.put(IgnoredOption.valueOf(name), n);
                         }
                     } catch (IllegalArgumentException e) {
                         // a reason from another version: ignored
