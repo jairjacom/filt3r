@@ -13,6 +13,7 @@ import java.util.Map;
 
 import javax.net.ssl.SSLSocketFactory;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
@@ -44,15 +45,15 @@ public final class TrojanNode extends Node {
      * order: other transport, insecure certificate, host name, no server name.
      *
      * @throws TrojanRejectedException  if the link is well formed but not usable under ADR 0007
-     * @throws IllegalArgumentException if the link is malformed or too long
+     * @throws MalformedLinkException   if the link is malformed or too long
      */
     public static TrojanNode parse(String uri) {
         String s = uri.trim();
         if (s.length() > MAX_LINK) {
-            throw new IllegalArgumentException("link too long");
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         if (!s.regionMatches(true, 0, "trojan://", 0, 9)) {
-            throw new IllegalArgumentException("not a trojan:// URL");
+            throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
         s = s.substring(9);
         String name = "";
@@ -71,7 +72,7 @@ public final class TrojanNode extends Node {
 
         int at = s.lastIndexOf('@');
         if (at <= 0) {
-            throw new IllegalArgumentException("missing password@");
+            throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
         }
         String password = decodeUrl(s.substring(0, at));
         String hostPort = s.substring(at + 1);
@@ -88,11 +89,14 @@ public final class TrojanNode extends Node {
      * @param query link option names in lower case: sni, peer, type, network, security, headertype, flow,
      *              plugin, allowinsecure, insecure, skip-cert-verify
      * @throws TrojanRejectedException  if the node is not usable under ADR 0007
-     * @throws IllegalArgumentException if the password, host or port is missing or invalid
+     * @throws MalformedLinkException   if the password, host or port is missing or invalid
      */
     public static TrojanNode of(String password, String host, int port, Map<String, String> query, String name) {
-        if (password == null || password.isEmpty() || host == null || host.isEmpty() || port < 1 || port > 65535) {
-            throw new IllegalArgumentException("missing password or host, or bad port");
+        if (password == null || password.isEmpty()) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
+        }
+        if (host == null || host.isEmpty() || port < 1 || port > 65535) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         if (usesOtherTransport(query)) {
             throw new TrojanRejectedException(Reason.OTHER_TRANSPORT);

@@ -6,6 +6,7 @@ import java.util.Base64;
 
 import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
@@ -28,12 +29,12 @@ public final class ShadowsocksNode extends Node {
      * plain userinfo) and the legacy form {@code ss://base64(method:password@host:port)#name}.
      * Plugins are not supported.
      *
-     * @throws IllegalArgumentException if the URL is malformed or uses an unsupported method
+     * @throws MalformedLinkException if the URL is malformed or uses an unsupported method
      */
     public static ShadowsocksNode parse(String uri) {
         String s = uri.trim();
         if (!s.regionMatches(true, 0, "ss://", 0, 5)) {
-            throw new IllegalArgumentException("not an ss:// URL");
+            throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
         s = s.substring(5);
         String name = "";
@@ -43,7 +44,7 @@ public final class ShadowsocksNode extends Node {
             s = s.substring(0, hash);
         }
         if (s.contains("?")) {
-            throw new IllegalArgumentException("plugins are not supported");
+            throw new MalformedLinkException(MalformedLinkException.Reason.PLUGIN);
         }
         s = Text.trimTrailing(s, '/');
 
@@ -62,7 +63,7 @@ public final class ShadowsocksNode extends Node {
             String whole = decodeBase64(s);
             int at2 = whole.lastIndexOf('@');
             if (at2 < 0) {
-                throw new IllegalArgumentException("missing @host:port");
+                throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
             }
             userinfo = whole.substring(0, at2);
             hostPort = whole.substring(at2 + 1);
@@ -70,7 +71,7 @@ public final class ShadowsocksNode extends Node {
 
         int colon = userinfo.indexOf(':');
         if (colon < 0) {
-            throw new IllegalArgumentException("missing method:password");
+            throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
         }
         AeadSuite suite = AeadSuite.fromMethod(userinfo.substring(0, colon));
         String password = userinfo.substring(colon + 1);
@@ -79,13 +80,13 @@ public final class ShadowsocksNode extends Node {
         return new ShadowsocksNode(suite, password, endpoint.host(), endpoint.port(), name);
     }
 
-    /** @throws IllegalArgumentException on an unsupported method, empty password, empty host or bad port */
+    /** @throws MalformedLinkException on an unsupported method, empty password, empty host or bad port */
     public static ShadowsocksNode of(String method, String password, String host, int port, String name) {
-        if (password == null || password.isEmpty() || host == null || host.isEmpty()) {
-            throw new IllegalArgumentException("missing password or host");
+        if (password == null || password.isEmpty()) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
         }
-        if (port < 1 || port > 65535) {
-            throw new IllegalArgumentException("bad port");
+        if (host == null || host.isEmpty() || port < 1 || port > 65535) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         return new ShadowsocksNode(AeadSuite.fromMethod(method), password, host, port, name == null ? "" : name);
     }
@@ -123,7 +124,7 @@ public final class ShadowsocksNode extends Node {
             String t = Text.trimTrailing(text.replace('-', '+').replace('_', '/'), '=');
             return new String(Base64.getDecoder().decode(t), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("bad base64");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ENCODING);
         }
     }
 }

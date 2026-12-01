@@ -1,10 +1,12 @@
 package com.bridge.filt3r.core.vless;
 
+import com.bridge.filt3r.core.nodes.NodeRejectedException;
+
 /**
  * A well-formed VLESS link that we refuse to use (see .scratch/vless/spec.md). The reason lets an
- * import count the refusals. A malformed link is a plain IllegalArgumentException, not this.
+ * import count the refusals. A malformed link is a MalformedLinkException, not this.
  */
-public final class VlessRejectedException extends IllegalArgumentException {
+public final class VlessRejectedException extends NodeRejectedException {
 
     public enum Reason {
         /** The link has no TLS: VLESS has no encryption of its own, so plain VLESS would be readable. */
@@ -32,6 +34,7 @@ public final class VlessRejectedException extends IllegalArgumentException {
         this.reason = reason;
     }
 
+    @Override
     public Reason reason() {
         return reason;
     }

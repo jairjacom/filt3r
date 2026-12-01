@@ -12,6 +12,8 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
+
 /** The Shadowsocks AEAD ciphers we support, plus the key derivation they share. */
 public enum AeadSuite {
     AES_128_GCM("aes-128-gcm", 16, "AES/GCM/NoPadding", "AES"),
@@ -39,7 +41,7 @@ public enum AeadSuite {
                 return s;
             }
         }
-        throw new IllegalArgumentException("unsupported method: " + name);
+        throw new MalformedLinkException(MalformedLinkException.Reason.UNSUPPORTED_METHOD);
     }
 
     /** The master key from a password: OpenSSL EVP_BytesToKey with MD5, one round, no salt. */

@@ -2,6 +2,8 @@ package com.bridge.filt3r;
 
 import android.content.Context;
 
+import com.bridge.filt3r.core.nodes.MalformedLinkException;
+import com.bridge.filt3r.core.nodes.NodeRejectedException;
 import com.bridge.filt3r.core.subscription.ImportSkips;
 import com.bridge.filt3r.core.trojan.TrojanRejectedException.Reason;
 import com.bridge.filt3r.core.vless.VlessRejectedException;
@@ -63,6 +65,36 @@ public final class ImportSkipText {
         }
         out.append(context.getString(header, String.join(", ", parts)));
         parts.clear();
+    }
+
+    /** The sentence shown when the user tries to add one link that cannot be added, whatever the reason's kind. */
+    public static int refusal(NodeRejectedException e) {
+        Enum<?> reason = e.reason();
+        if (reason instanceof Reason trojan) {
+            return refusal(trojan);
+        }
+        if (reason instanceof VlessRejectedException.Reason vless) {
+            return refusal(vless);
+        }
+        if (reason instanceof VmessRejectedException.Reason vmess) {
+            return refusal(vmess);
+        }
+        return refusal((MalformedLinkException.Reason) reason);
+    }
+
+    /** The sentence shown when the user tries to add one link that cannot be read. */
+    private static int refusal(MalformedLinkException.Reason reason) {
+        return switch (reason) {
+            case NOT_A_LINK -> R.string.nodes_add_bad_not_a_link;
+            case TOO_LONG -> R.string.nodes_add_bad_too_long;
+            case MISSING_CREDENTIAL -> R.string.nodes_add_bad_missing_credential;
+            case BAD_CREDENTIAL -> R.string.nodes_add_bad_credential;
+            case BAD_ADDRESS -> R.string.nodes_add_bad_address;
+            case BAD_ENCODING -> R.string.nodes_add_bad_encoding;
+            case BAD_WEBSOCKET -> R.string.nodes_add_bad_websocket;
+            case PLUGIN -> R.string.nodes_add_bad_plugin;
+            case UNSUPPORTED_METHOD -> R.string.nodes_add_bad_method;
+        };
     }
 
     /** The sentence shown when the user tries to add one Trojan link that fails the rules. */

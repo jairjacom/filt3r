@@ -1,10 +1,12 @@
 package com.bridge.filt3r.core.trojan;
 
+import com.bridge.filt3r.core.nodes.NodeRejectedException;
+
 /**
  * A well-formed Trojan link that we refuse to use (ADR 0007). The reason lets an import count the
- * refusals. A malformed link is a plain IllegalArgumentException, not this.
+ * refusals. A malformed link is a MalformedLinkException, not this.
  */
-public final class TrojanRejectedException extends IllegalArgumentException {
+public final class TrojanRejectedException extends NodeRejectedException {
 
     public enum Reason {
         /** The link asks to skip the certificate check. */
@@ -24,6 +26,7 @@ public final class TrojanRejectedException extends IllegalArgumentException {
         this.reason = reason;
     }
 
+    @Override
     public Reason reason() {
         return reason;
     }

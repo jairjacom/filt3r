@@ -27,14 +27,14 @@ public final class NodeUri {
      * @throws TrojanRejectedException    if a trojan:// link is well formed but not usable (ADR 0007)
      * @throws VlessRejectedException     if a vless:// link is well formed but not usable
      * @throws VmessRejectedException     if a vmess:// link is well formed but not usable
-     * @throws IllegalArgumentException   if the text has no well-formed scheme, or the link is malformed
+     * @throws MalformedLinkException     if the text has no well-formed scheme, or the link is malformed
      */
     public static Node parse(String uri) {
         String s = uri.trim();
         int i = s.indexOf("://");
         String scheme = i < 0 ? "" : s.substring(0, i).toLowerCase(Locale.ROOT);
         if (!SCHEME.matcher(scheme).matches()) {
-            throw new IllegalArgumentException("not a node link");
+            throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
         if (scheme.equals("ss")) {
             return ShadowsocksNode.parse(s);

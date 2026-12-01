@@ -19,7 +19,7 @@ public final class WebSocketOptions {
     /**
      * The request path: empty becomes "/", a missing leading slash is added.
      *
-     * @throws IllegalArgumentException if the path holds a character a request line cannot carry
+     * @throws MalformedLinkException if the path holds a character a request line cannot carry
      */
     public static String path(String raw) {
         String path = raw == null ? "" : raw;
@@ -29,7 +29,7 @@ public final class WebSocketOptions {
             path = "/" + path;
         }
         if (!PATH.matcher(path).matches()) {
-            throw new IllegalArgumentException("bad websocket path");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_WEBSOCKET);
         }
         return path;
     }
@@ -37,12 +37,12 @@ public final class WebSocketOptions {
     /**
      * The Host header value, or empty to send the server name.
      *
-     * @throws IllegalArgumentException if the host holds a character a header cannot carry
+     * @throws MalformedLinkException if the host holds a character a header cannot carry
      */
     public static String host(String raw) {
         String host = raw == null ? "" : raw;
         if (!(host.isEmpty() || HOST.matcher(host).matches())) {
-            throw new IllegalArgumentException("bad websocket host");
+            throw new MalformedLinkException(MalformedLinkException.Reason.BAD_WEBSOCKET);
         }
         return host;
     }

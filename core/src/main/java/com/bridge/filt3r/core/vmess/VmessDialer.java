@@ -1,17 +1,14 @@
 package com.bridge.filt3r.core.vmess;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.Random;
 import java.util.function.LongSupplier;
 
-import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 import com.bridge.filt3r.core.http.LinkSocket;
-import com.bridge.filt3r.core.http.WebSocketConnection;
 import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -71,16 +68,11 @@ public final class VmessDialer implements Dialer {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
         LinkSocket plain = new LinkSocket(raw, serverAddress, serverPort);
         try {
-            plain.setSoTimeout(timeoutMs);
-            SSLSocket tls = plain.startTls(tlsFactory, serverName, serverPort);
-            WebSocketConnection ws = webSocket
-                    ? WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath) : null;
+            LinkSocket.Tunnel tunnel = plain.openTunnel(timeoutMs, tlsFactory, serverName, serverPort, wsHost,
+                    webSocket ? wsPath : null);
             VmessSession session = new VmessSession(cmdKey, cipher, random);
-            OutputStream out = ws == null ? tls.getOutputStream() : ws.out();
-            out.write(session.requestHeader(address, port, epochSeconds.getAsLong()));
-            out.flush();
-            tls.setSoTimeout(0);
-            return new VmessLink(tls, ws, session);
+            tunnel.sendRequest(session.requestHeader(address, port, epochSeconds.getAsLong()));
+            return new VmessLink(tunnel.tls(), tunnel.ws(), session);
         } catch (IOException e) {
             plain.closeQuietly();
             throw e;

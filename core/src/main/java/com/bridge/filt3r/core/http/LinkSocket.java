@@ -60,6 +60,36 @@ public final class LinkSocket extends Socket {
         return tls;
     }
 
+    /**
+     * TLS to the server plus, when {@code wsPath} is not null, the WebSocket upgrade: the transport VLESS and VMess
+     * share. The caller then writes its protocol request with {@link Tunnel#sendRequest} and closes this socket on
+     * failure.
+     *
+     * @param timeoutMs the limit for connecting and for the TLS and upgrade handshakes
+     * @param wsHost    the Host header of the upgrade request (ignored without WebSocket)
+     * @param wsPath    the request path of the upgrade, or null for plain TLS
+     */
+    public Tunnel openTunnel(int timeoutMs, SSLSocketFactory factory, String serverName, int serverPort, String wsHost,
+            String wsPath) throws IOException {
+        setSoTimeout(timeoutMs);
+        SSLSocket tls = startTls(factory, serverName, serverPort);
+        WebSocketConnection ws = wsPath == null
+                ? null : WebSocketConnection.open(tls.getInputStream(), tls.getOutputStream(), wsHost, wsPath);
+        return new Tunnel(tls, ws);
+    }
+
+    /** An open TLS connection to a node, with the WebSocket on top of it when the node uses one. */
+    public record Tunnel(SSLSocket tls, WebSocketConnection ws) {
+
+        /** Sends the protocol's request header (inside a binary frame over WebSocket) and lifts the handshake timeout. */
+        public void sendRequest(byte[] request) throws IOException {
+            OutputStream out = ws == null ? tls.getOutputStream() : ws.out();
+            out.write(request);
+            out.flush();
+            tls.setSoTimeout(0);
+        }
+    }
+
     private static boolean failedOnCertificate(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof CertificateException) {
