@@ -180,7 +180,7 @@ public final class VlessNode extends Node {
 
     @Override
     public Dialer dialer(Dialer transport) throws IOException {
-        return new VlessDialer(this, transport, (SSLSocketFactory) SSLSocketFactory.getDefault());
+        return new VlessDialer(this, transport.forTls(), (SSLSocketFactory) SSLSocketFactory.getDefault());
     }
 
     @Override

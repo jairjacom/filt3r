@@ -130,7 +130,7 @@ public final class TrojanNode extends Node {
 
     @Override
     public Dialer dialer(Dialer transport) throws IOException {
-        return new TrojanDialer(this, transport, (SSLSocketFactory) SSLSocketFactory.getDefault());
+        return new TrojanDialer(this, transport.forTls(), (SSLSocketFactory) SSLSocketFactory.getDefault());
     }
 
     @Override

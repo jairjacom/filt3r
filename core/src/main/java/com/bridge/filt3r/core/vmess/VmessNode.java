@@ -226,7 +226,7 @@ public final class VmessNode extends Node {
 
     @Override
     public Dialer dialer(Dialer transport) throws IOException {
-        return new VmessDialer(this, transport, (SSLSocketFactory) SSLSocketFactory.getDefault());
+        return new VmessDialer(this, transport.forTls(), (SSLSocketFactory) SSLSocketFactory.getDefault());
     }
 
     @Override

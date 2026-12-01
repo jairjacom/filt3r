@@ -1394,6 +1394,16 @@ public class MainActivity extends Activity
     }
 
     @Override
+    public boolean fragmentHello() {
+        return settings.fragmentHello();
+    }
+
+    @Override
+    public void setFragmentHello(boolean on) {
+        settings.setFragmentHello(on);
+    }
+
+    @Override
     public boolean allowAutomation() {
         return settings.allowAutomation();
     }

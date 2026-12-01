@@ -293,6 +293,8 @@
     <string name="settings_connection_switch_faster_summary">After the hourly test, moves to a node that is at least twice as fast and 100 ms quicker. Open connections restart and your exit IP changes. A pinned node is never left. Off: the node changes only when it stops working, or after the full node scan when it answers in 800 ms or more.</string>
     <string name="settings_connection_bypass_lan">Keep local network out of the tunnel</string>
     <string name="settings_connection_bypass_lan_summary">Your router and other local devices stay reachable, and local traffic never goes to a node. Off: all traffic, including local, goes through the tunnel.</string>
+    <string name="settings_connection_fragment">Split the TLS hello on direct connections</string>
+    <string name="settings_connection_fragment_summary">Sends the first message of each direct TLS connection (to Trojan, VLESS and VMess nodes, and the first subscription download) in two pieces, so a network filter that reads only the first packet may miss the server name. Does not help against a filter that puts the pieces back together. Adds a short pause to each connection, and a few servers may refuse it. Applies from the next connection. Tested against servers and published studies, not on a live filter.</string>
     <string name="settings_connection_automation">Allow automation apps</string>
     <string name="settings_connection_automation_summary">Lets apps such as Tasker or MacroDroid connect and disconnect filt3r. Off: they are ignored. Not included in settings backups.</string>
     <string name="settings_connection_automation_key">Automation key</string>

@@ -11,6 +11,11 @@ An Android VPN app that filters DNS and sends your traffic through a Shadowsocks
   certificate the phone can check; VLESS and VMess work over TLS on TCP or WebSocket. VMess also needs the
   phone's clock to be within 90 seconds of true time. The app tests the nodes, picks the fastest, switches when
   the current one dies and retries blacklisted ones later.
+- **Optional TLS hello split.** Settings > Connection has a switch (off by default) that sends the first message of each
+  direct TLS connection (to Trojan, VLESS and VMess nodes, and the first subscription download) in two pieces, so a
+  network filter that reads only the first packet or record may miss the server name. A filter that puts the
+  pieces back together still sees it. It was checked against real servers and published studies, not on a live
+  filter.
 - **Failure mode.** Block all traffic when no node works, or connect directly. Your choice.
 - **Exempt apps.** Pick apps that bypass the VPN.
 - **Local only.** No account, no analytics. The log (DNS queries and app connections) is off by default and stays on the phone.

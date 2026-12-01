@@ -74,6 +74,7 @@ final class Settings {
     private static final String KEY_TEST_CHEAP = "test_only_cheap";
     private static final String KEY_SWITCH_FASTER = "switch_faster";
     private static final String KEY_BYPASS_LAN = "bypass_lan";
+    private static final String KEY_FRAGMENT_HELLO = "fragment_hello";
     private static final String KEY_ALLOW_AUTOMATION = "allow_automation";
     private static final String KEY_LIST_DAYS = "list_refresh_days";
     private static final String KEY_TOOLBAR_PINNED = "toolbar_pinned";
@@ -295,6 +296,15 @@ final class Settings {
 
     void setSwitchToFaster(boolean on) {
         prefs.edit().putBoolean(KEY_SWITCH_FASTER, on).apply();
+    }
+
+    /** True to split the TLS hello of direct TLS connections (node connects, first downloads). Off by default; read at each new connection. */
+    boolean fragmentHello() {
+        return prefs.getBoolean(KEY_FRAGMENT_HELLO, false);
+    }
+
+    void setFragmentHello(boolean on) {
+        prefs.edit().putBoolean(KEY_FRAGMENT_HELLO, on).apply();
     }
 
     /** True to let automation apps connect and disconnect when they send the automation key. Off by default; not part of backups. */
