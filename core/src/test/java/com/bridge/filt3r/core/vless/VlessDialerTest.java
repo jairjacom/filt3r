@@ -8,29 +8,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyStore;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
-import javax.net.ssl.TrustManagerFactory;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.TlsTestCertificate;
 import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.socks.Dialer;
@@ -39,32 +33,20 @@ import com.bridge.filt3r.core.socks.SocketLink;
 import com.bridge.filt3r.core.util.IpLiteral;
 
 /**
- * The VLESS dialer against a local TLS server. The server's certificate is generated once per run
- * with the JDK's keytool: self-signed for "vless.test", never stored in the repository.
+ * The VLESS dialer against a local TLS server. The server's certificate is self-signed for "vless.test"
+ * ({@link TlsTestCertificate}).
  */
 class VlessDialerTest {
 
-    private static final char[] STORE_PASSWORD = "changeit".toCharArray();
     private static final String UUID_TEXT = "b831381d-6324-4d53-ad4f-8cda48b30811";
     /** The same id as raw bytes, written out by hand so the test does not use the code under test. */
     private static final byte[] UUID_BYTES = {(byte) 0xb8, 0x31, 0x38, 0x1d, 0x63, 0x24, 0x4d, 0x53,
             (byte) 0xad, 0x4f, (byte) 0x8c, (byte) 0xda, 0x48, (byte) 0xb3, 0x08, 0x11};
-    private static Path keystoreFile;
+    private static TlsTestCertificate cert;
 
     @BeforeAll
     static void makeTestCertificate() throws Exception {
-        keystoreFile = Files.createTempFile("vless-test", ".p12");
-        Files.delete(keystoreFile); // keytool creates it
-        keystoreFile.toFile().deleteOnExit();
-        String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "vless", "-keyalg", "RSA",
-                "-keysize", "2048", "-validity", "3650", "-dname", "CN=vless.test", "-ext", "SAN=dns:vless.test",
-                "-storetype", "PKCS12", "-keystore", keystoreFile.toString(), "-storepass", new String(STORE_PASSWORD),
-                "-keypass", new String(STORE_PASSWORD)).redirectErrorStream(true).start();
-        String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("keytool failed: " + output);
-        }
+        cert = TlsTestCertificate.forHost("vless.test");
     }
 
     private SSLServerSocket tlsServer;
@@ -80,20 +62,8 @@ class VlessDialerTest {
         }
     }
 
-    private static KeyStore keystore() throws Exception {
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (InputStream in = Files.newInputStream(keystoreFile)) {
-            ks.load(in, STORE_PASSWORD);
-        }
-        return ks;
-    }
-
-    private static SSLSocketFactory trustingTestCertificate() throws Exception {
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init(keystore());
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, tmf.getTrustManagers(), null);
-        return context.getSocketFactory();
+    private static SSLSocketFactory trustingTestCertificate() {
+        return cert.client.getSocketFactory();
     }
 
     private static SSLSocketFactory platformDefault() {
@@ -105,11 +75,7 @@ class VlessDialerTest {
      * payload). After the payload "hello" the server sends {@code reply} and then "echo:hello".
      */
     private CompletableFuture<byte[]> startVlessServer(byte[] reply) throws Exception {
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(keystore(), STORE_PASSWORD);
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null);
-        tlsServer = (SSLServerSocket) context.getServerSocketFactory()
+        tlsServer = (SSLServerSocket) cert.server.getServerSocketFactory()
                 .createServerSocket(0, 5, InetAddress.getLoopbackAddress());
 
         CompletableFuture<byte[]> header = new CompletableFuture<>();
@@ -177,11 +143,7 @@ class VlessDialerTest {
 
     /** A VLESS server behind WebSocket: upgrade, then one request frame, one payload frame, and a split reply. */
     private CompletableFuture<WsSeen> startVlessWebSocketServer() throws Exception {
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(keystore(), STORE_PASSWORD);
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null);
-        tlsServer = (SSLServerSocket) context.getServerSocketFactory()
+        tlsServer = (SSLServerSocket) cert.server.getServerSocketFactory()
                 .createServerSocket(0, 5, InetAddress.getLoopbackAddress());
 
         CompletableFuture<WsSeen> seen = new CompletableFuture<>();

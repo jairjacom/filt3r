@@ -7,29 +7,23 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyStore;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
-import javax.net.ssl.TrustManagerFactory;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.TlsTestCertificate;
 import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.socks.Link;
@@ -37,28 +31,16 @@ import com.bridge.filt3r.core.socks.SocketLink;
 import com.bridge.filt3r.core.util.IpLiteral;
 
 /**
- * The Trojan dialer against a local TLS server. The server's certificate is generated once per run
- * with the JDK's keytool: self-signed for "trojan.test", never stored in the repository.
+ * The Trojan dialer against a local TLS server. The server's certificate is self-signed for "trojan.test"
+ * ({@link TlsTestCertificate}).
  */
 class TrojanDialerTest {
 
-    private static final char[] STORE_PASSWORD = "changeit".toCharArray();
-    private static Path keystoreFile;
+    private static TlsTestCertificate cert;
 
     @BeforeAll
     static void makeTestCertificate() throws Exception {
-        keystoreFile = Files.createTempFile("trojan-test", ".p12");
-        Files.delete(keystoreFile); // keytool creates it
-        keystoreFile.toFile().deleteOnExit();
-        String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "trojan", "-keyalg", "RSA",
-                "-keysize", "2048", "-validity", "3650", "-dname", "CN=trojan.test", "-ext", "SAN=dns:trojan.test",
-                "-storetype", "PKCS12", "-keystore", keystoreFile.toString(), "-storepass", new String(STORE_PASSWORD),
-                "-keypass", new String(STORE_PASSWORD)).redirectErrorStream(true).start();
-        String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("keytool failed: " + output);
-        }
+        cert = TlsTestCertificate.forHost("trojan.test");
     }
 
     /** SHA-224 of "password", from the Trojan documentation and sha224sum; not computed by the code under test. */
@@ -77,20 +59,8 @@ class TrojanDialerTest {
         }
     }
 
-    private static KeyStore keystore() throws Exception {
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (InputStream in = Files.newInputStream(keystoreFile)) {
-            ks.load(in, STORE_PASSWORD);
-        }
-        return ks;
-    }
-
-    private static SSLSocketFactory trustingTestCertificate() throws Exception {
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init(keystore());
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, tmf.getTrustManagers(), null);
-        return context.getSocketFactory();
+    private static SSLSocketFactory trustingTestCertificate() {
+        return cert.client.getSocketFactory();
     }
 
     private static SSLSocketFactory platformDefault() {
@@ -99,11 +69,7 @@ class TrojanDialerTest {
 
     /** Starts the server; the future yields the request header bytes the server read. */
     private CompletableFuture<byte[]> startTrojanServer() throws Exception {
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(keystore(), STORE_PASSWORD);
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null);
-        tlsServer = (SSLServerSocket) context.getServerSocketFactory()
+        tlsServer = (SSLServerSocket) cert.server.getServerSocketFactory()
                 .createServerSocket(0, 5, InetAddress.getLoopbackAddress());
 
         CompletableFuture<byte[]> header = new CompletableFuture<>();

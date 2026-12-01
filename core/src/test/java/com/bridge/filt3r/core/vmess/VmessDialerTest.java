@@ -13,26 +13,21 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyStore;
 import java.util.Base64;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
-import javax.net.ssl.TrustManagerFactory;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.bridge.filt3r.core.TlsTestCertificate;
 import com.bridge.filt3r.core.http.NodeCertificateException;
 import com.bridge.filt3r.core.http.WebSocketTestServer;
 import com.bridge.filt3r.core.nodes.PermanentNodeException;
@@ -42,32 +37,19 @@ import com.bridge.filt3r.core.socks.SocketLink;
 
 /**
  * The VMess dialer against a local TLS server speaking the server half of VMess ({@link VmessTestServer}). The
- * certificate is generated once per run with the JDK's keytool: self-signed for "vmess.test", never stored in
- * the repository.
+ * certificate is self-signed for "vmess.test" ({@link TlsTestCertificate}).
  */
 class VmessDialerTest {
 
-    private static final char[] STORE_PASSWORD = "changeit".toCharArray();
     private static final String UUID_TEXT = "b831381d-6324-4d53-ad4f-8cda48b30811";
     private static final byte[] CMD_KEY = VmessKdf.cmdKey(new byte[] {(byte) 0xb8, 0x31, 0x38, 0x1d, 0x63, 0x24, 0x4d,
             0x53, (byte) 0xad, 0x4f, (byte) 0x8c, (byte) 0xda, 0x48, (byte) 0xb3, 0x08, 0x11});
     private static final long NOW = 1_700_000_000L;
-    private static Path keystoreFile;
+    private static TlsTestCertificate cert;
 
     @BeforeAll
     static void makeTestCertificate() throws Exception {
-        keystoreFile = Files.createTempFile("vmess-test", ".p12");
-        Files.delete(keystoreFile); // keytool creates it
-        keystoreFile.toFile().deleteOnExit();
-        String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "vmess", "-keyalg", "RSA",
-                "-keysize", "2048", "-validity", "3650", "-dname", "CN=vmess.test", "-ext", "SAN=dns:vmess.test",
-                "-storetype", "PKCS12", "-keystore", keystoreFile.toString(), "-storepass", new String(STORE_PASSWORD),
-                "-keypass", new String(STORE_PASSWORD)).redirectErrorStream(true).start();
-        String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("keytool failed: " + output);
-        }
+        cert = TlsTestCertificate.forHost("vmess.test");
     }
 
     private SSLServerSocket tlsServer;
@@ -81,20 +63,8 @@ class VmessDialerTest {
         }
     }
 
-    private static KeyStore keystore() throws Exception {
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (InputStream in = Files.newInputStream(keystoreFile)) {
-            ks.load(in, STORE_PASSWORD);
-        }
-        return ks;
-    }
-
-    private static SSLSocketFactory trustingTestCertificate() throws Exception {
-        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        tmf.init(keystore());
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, tmf.getTrustManagers(), null);
-        return context.getSocketFactory();
+    private static SSLSocketFactory trustingTestCertificate() {
+        return cert.client.getSocketFactory();
     }
 
     private static Dialer loopbackTransport() {
@@ -115,11 +85,7 @@ class VmessDialerTest {
      */
     private CompletableFuture<Seen> startServer(VmessCipher cipher, int checkByteShift,
             CompletableFuture<Boolean> clientEnded) throws Exception {
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        kmf.init(keystore(), STORE_PASSWORD);
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null);
-        tlsServer = (SSLServerSocket) context.getServerSocketFactory()
+        tlsServer = (SSLServerSocket) cert.server.getServerSocketFactory()
                 .createServerSocket(0, 5, InetAddress.getLoopbackAddress());
 
         CompletableFuture<Seen> seen = new CompletableFuture<>();
