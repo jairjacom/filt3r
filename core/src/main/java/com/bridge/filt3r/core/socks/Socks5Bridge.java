@@ -21,7 +21,9 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -178,18 +180,26 @@ public final class Socks5Bridge {
         pool.execute(() -> acceptLoop(s));
     }
 
+    /**
+     * Stops accepting and ends every open connection. The caller is the Android main thread, and closing a live TLS node
+     * link writes its close_notify, which that thread may not do (NetworkOnMainThreadException), so the open
+     * connections are closed on a thread of their own and this returns without waiting for them.
+     */
     public synchronized void stop() {
         if (server == null) {
             return;
         }
         closeQuietly(server);
-        for (Closeable c : open) {
-            closeQuietly(c);
-        }
+        List<Closeable> toClose = new ArrayList<>(open);
         open.clear();
         pool.shutdownNow();
         dnsPool.shutdownNow();
         server = null;
+        if (!toClose.isEmpty()) {
+            Thread closer = new Thread(() -> toClose.forEach(Socks5Bridge::closeQuietly), "socks5-stop");
+            closer.setDaemon(true);
+            closer.start();
+        }
     }
 
     public synchronized int getPort() {
