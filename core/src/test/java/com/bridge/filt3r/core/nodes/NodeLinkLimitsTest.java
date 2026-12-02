@@ -75,4 +75,24 @@ class NodeLinkLimitsTest {
         assertEquals(100, NodeUri.parse("vless://" + UUID + "@1.2.3.4:443?security=tls&sni=example.com#" + name).name.length());
         assertMalformed(MalformedLinkException.Reason.TOO_LONG, ss("aes-256-gcm:secret") + "@1.2.3.4:8388#" + "n".repeat(5000));
     }
+
+    @Test
+    void renamingANodeThatIsNearTheCapIsRefusedInsteadOfSavingALinkThatCannotBeReadBack() {
+        String prefix = "trojan://" + "p".repeat(1) + "@1.2.3.4:443?sni=example.com";
+        int base = NodeUri.parse(prefix).toUri().length() - 1; // saved length with an empty password
+        // Saved link with an empty name: 3 characters under the cap. A longer name then no longer fits.
+        String nearCap = "trojan://" + "p".repeat(NodeUri.MAX_LINK - base - 3) + "@1.2.3.4:443?sni=example.com";
+        Node n = NodeUri.parse(nearCap);
+        assertTrue(n.toUri().length() <= NodeUri.MAX_LINK);
+        assertThrows(MalformedLinkException.class, () -> n.withName("203.0.113.55"));
+    }
+
+    @Test
+    void aClashProxyGetsTheSameNameCleaningAndLengthCap() {
+        String yaml = "proxies:\n  - {name: \"" + "A\u202EB" + "x".repeat(3000) + "\", type: ss, server: 10.1.1.1, port: 8388,"
+                + " cipher: aes-256-gcm, password: p}\n";
+        Node n = com.bridge.filt3r.core.subscription.SubscriptionParser.parse(yaml).nodes.get(0);
+        assertTrue(n.name.length() <= 100);
+        assertFalse(n.name.contains("\u202E"));
+    }
 }

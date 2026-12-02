@@ -9,7 +9,6 @@ import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
-import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.util.Text;
 
@@ -34,9 +33,7 @@ public final class ShadowsocksNode extends Node {
      */
     public static ShadowsocksNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > NodeUri.MAX_LINK) {
-            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
-        }
+        NodeText.requireLinkLength(s);
         if (!s.regionMatches(true, 0, "ss://", 0, 5)) {
             throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
@@ -93,7 +90,7 @@ public final class ShadowsocksNode extends Node {
             throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
         return NodeText.requireSavable(new ShadowsocksNode(AeadSuite.fromMethod(method), password, host, port,
-                NodeText.cleanName(name == null ? "" : name)));
+                NodeText.cleanName(name)));
     }
 
     @Override

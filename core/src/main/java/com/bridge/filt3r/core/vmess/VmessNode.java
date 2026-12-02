@@ -2,6 +2,7 @@ package com.bridge.filt3r.core.vmess;
 
 import static com.bridge.filt3r.core.nodes.NodeText.cleanName;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
+import static com.bridge.filt3r.core.nodes.NodeText.requireLinkLength;
 import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
@@ -19,7 +20,6 @@ import javax.net.ssl.SSLSocketFactory;
 import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
-import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.nodes.WebSocketOptions;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.subscription.MiniJson;
@@ -75,9 +75,7 @@ public final class VmessNode extends Node {
      */
     public static VmessNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > NodeUri.MAX_LINK) {
-            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
-        }
+        requireLinkLength(s);
         if (!s.regionMatches(true, 0, "vmess://", 0, 8)) {
             throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
@@ -147,7 +145,7 @@ public final class VmessNode extends Node {
         boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
         return NodeText.requireSavable(new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher,
-                webSocket, wsHost, wsPath, cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn));
+                webSocket, wsHost, wsPath, cleanName(name), ignoredFingerprint, ignoredAlpn));
     }
 
     /** Throws the first refusal that applies, in the documented order, up to the host name; returns the cipher. */
@@ -232,8 +230,8 @@ public final class VmessNode extends Node {
 
     @Override
     public Node withName(String newName) {
-        return new VmessNode(uuid, host, port, serverName, cipher, webSocket, wsHost, wsPath, cleanName(newName),
-                ignoredFingerprint, ignoredAlpn);
+        return NodeText.requireSavable(new VmessNode(uuid, host, port, serverName, cipher, webSocket, wsHost, wsPath,
+                cleanName(newName), ignoredFingerprint, ignoredAlpn));
     }
 
     /**

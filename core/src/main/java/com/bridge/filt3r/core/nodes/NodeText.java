@@ -145,6 +145,9 @@ public final class NodeText {
 
     /** Display text comes from outside: drop control and bidi/format characters and cap the length. */
     public static String cleanName(String text) {
+        if (text == null) {
+            return "";
+        }
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length();) {
             int c = text.codePointAt(i);
@@ -171,5 +174,12 @@ public final class NodeText {
             throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         return node;
+    }
+
+    /** @throws MalformedLinkException TOO_LONG if the text is longer than {@link NodeUri#MAX_LINK} */
+    public static void requireLinkLength(String link) {
+        if (link.length() > NodeUri.MAX_LINK) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
+        }
     }
 }

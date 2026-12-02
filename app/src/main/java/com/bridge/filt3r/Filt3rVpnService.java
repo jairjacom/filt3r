@@ -904,8 +904,11 @@ public class Filt3rVpnService extends VpnService {
             try {
                 ok = r.downloadNow(one);
             } finally {
-                done.accept(ok);
-                r.updating.set(false);
+                try {
+                    done.accept(ok);
+                } finally {
+                    r.updating.set(false);
+                }
             }
         }, "subscription-update");
         t.setDaemon(true);
@@ -1102,14 +1105,14 @@ public class Filt3rVpnService extends VpnService {
                 } else {
                     store.updateOne(one, fetcher, names);
                 }
+                if (one == null || store.supplies(one)) { // another address joins only after a restart
+                    manager.setNodesAfterUpdate(store.load());
+                    saveCertBlacklist(getFilesDir(), manager); // an update clears the permanent blacklisting
+                    Log.i(TAG, "subscriptions updated: " + manager.summary());
+                }
             } catch (IOException | RuntimeException e) { // a hostile server must fail the update, never end the process
                 Log.w(TAG, "subscription update failed: " + e.getMessage());
                 return false;
-            }
-            if (one == null || store.supplies(one)) { // another address joins only after a restart
-                manager.setNodesAfterUpdate(store.load());
-                saveCertBlacklist(getFilesDir(), manager); // an update clears the permanent blacklisting
-                Log.i(TAG, "subscriptions updated: " + manager.summary());
             }
             return one != null || !store.anyFailed();
         }
@@ -1655,8 +1658,10 @@ public class Filt3rVpnService extends VpnService {
         }
         try {
             return ctx.getString(R.string.vpn_check_works, ResolverTester.test(stamp, r.viaNode, r.names));
-        } catch (IOException | RuntimeException e) { // a hostile DoH server must not end the process
+        } catch (IOException e) {
             throw new IOException(ctx.getString(R.string.vpn_check_no_answer, e.getMessage()));
+        } catch (RuntimeException e) { // a hostile DoH server must not end the process; its text is not shown
+            throw new IOException(ctx.getString(R.string.vpn_check_no_answer, e.getClass().getSimpleName()));
         }
     }
 

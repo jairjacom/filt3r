@@ -236,7 +236,7 @@ public final class HttpsFetcher {
     }
 
     /** Package-private so a test can run it on a plain socket pair; {@link #open} passes the TLS socket. */
-    static Opened request(Socket tls, URI uri, Post post, Runnable release) throws IOException {
+    static Opened request(Socket socket, URI uri, Post post, Runnable release) throws IOException {
         String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
         if (uri.getRawQuery() != null) {
             path += "?" + uri.getRawQuery();
@@ -247,14 +247,14 @@ public final class HttpsFetcher {
                 + "\r\nAccept-Encoding: identity\r\nConnection: close\r\n"
                 + (post == null ? "" : "Content-Type: " + post.contentType + "\r\nContent-Length: " + post.body.length + "\r\n")
                 + "\r\n";
-        OutputStream out = tls.getOutputStream();
+        OutputStream out = socket.getOutputStream();
         out.write(head.getBytes(StandardCharsets.US_ASCII));
         if (post != null) {
             out.write(post.body);
         }
         out.flush();
 
-        InputStream in = tls.getInputStream();
+        InputStream in = socket.getInputStream();
         String[] lines = readHeader(in).split("\r\n");
         String[] status = lines[0].split(" ", 3);
         if (status.length < 2 || !status[0].startsWith("HTTP/")) {
@@ -294,7 +294,7 @@ public final class HttpsFetcher {
             @Override
             public void close() throws IOException {
                 release.run();
-                tls.close(); // also closes the carried connection
+                socket.close(); // also closes the carried connection
             }
         };
         return o;
