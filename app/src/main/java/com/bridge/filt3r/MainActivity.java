@@ -27,6 +27,7 @@ import android.widget.EditText;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 
 import com.bridge.filt3r.core.backup.BackupChanges;
+import com.bridge.filt3r.core.util.AppId;
 import com.bridge.filt3r.core.backup.BackupFormat;
 import com.bridge.filt3r.core.filter.FilterCatalog;
 import com.bridge.filt3r.core.nodes.NodeInfo;
@@ -859,58 +860,69 @@ public class MainActivity extends Activity
                 getString(R.string.main_backup_confirm_action), () -> applyBackup(backup));
     }
 
-    /** What the file changes that matters for safety, in plain words; each part starts with a blank line. */
+    /** What the file changes that matters for safety, in plain words; each part starts with a blank line. Nothing is cut: a long list scrolls. */
     private String restoreDetails(BackupFormat.Backup backup) {
-        BackupChanges c = BackupChanges.of(backup);
+        Set<String> onNow = new HashSet<>();
+        if (settings.ipBlockEnabled()) {
+            onNow.add(BackupChanges.IP_BLOCK);
+        }
+        if (settings.fragmentHello()) {
+            onNow.add(BackupChanges.FRAGMENT_HELLO);
+        }
+        Set<String> lists = settings.enabledFilterLists();
+        if (lists == null || !lists.isEmpty()) { // null: the defaults in dnsfilter.conf are on
+            onNow.add(BackupChanges.ENABLED_LISTS);
+        }
+        BackupChanges c = BackupChanges.of(backup, onNow);
         StringBuilder out = new StringBuilder();
-        if (c.failureMode != null) {
+        if (c.setsFailureMode) {
             out.append(getString(c.failsOpen ? R.string.main_backup_detail_fail_open
                     : R.string.main_backup_detail_fail_closed));
         }
         if (c.resolverStamp != null) {
-            boolean listed = c.resolverStamp.equals(Settings.DEFAULT_RESOLVER_STAMP);
+            boolean checked = c.resolverStamp.equals(Settings.DEFAULT_RESOLVER_STAMP);
             for (ResolverStore.Info r : new ResolverStore(getFilesDir()).load()) {
-                listed |= c.resolverStamp.equals(r.stamp);
+                checked |= c.resolverStamp.equals(r.stamp);
             }
-            out.append(getString(listed ? R.string.main_backup_detail_resolver_listed
+            // The name is the file's own text: clean it like an app label before it reaches a safety dialog.
+            out.append(getString(checked ? R.string.main_backup_detail_resolver_listed
                     : R.string.main_backup_detail_resolver_unlisted,
-                    c.resolverName, c.resolverHost != null ? c.resolverHost : "?"));
+                    AppId.cleanLabel(c.resolverName, "?"), c.resolverHost != null ? c.resolverHost : "?"));
         }
         if (!c.answers.isEmpty()) {
-            out.append(getString(R.string.main_backup_detail_answers, joinShort(c.answers)));
+            List<String> pairs = new ArrayList<>();
+            for (BackupFormat.Answer a : c.answers) {
+                pairs.add(getString(R.string.main_backup_detail_answer, a.host, a.ip));
+            }
+            out.append(getString(R.string.main_backup_detail_answers, String.join(", ", pairs)));
         }
         if (c.exemptApps != null && !c.exemptApps.isEmpty()) {
             PackageManager pm = getPackageManager();
             List<String> names = new ArrayList<>();
             for (String pkg : c.exemptApps) {
                 try {
-                    names.add(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)) + " (" + pkg + ")");
+                    String label = AppId.cleanLabel(
+                            String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))), pkg);
+                    names.add(getString(R.string.main_backup_detail_app, label, pkg));
                 } catch (PackageManager.NameNotFoundException e) {
                     names.add(pkg); // not installed here
                 }
             }
-            out.append(getString(R.string.main_backup_detail_exempt, joinShort(names)));
+            out.append(getString(R.string.main_backup_detail_exempt, String.join(", ", names)));
         }
         if (!c.filterHosts.isEmpty()) {
-            out.append(getString(R.string.main_backup_detail_filter_hosts, joinShort(c.filterHosts)));
+            out.append(getString(R.string.main_backup_detail_filter_hosts, String.join(", ", c.filterHosts)));
         }
         if (!c.turnedOff.isEmpty()) {
             List<String> off = new ArrayList<>();
             for (String key : c.turnedOff) {
-                off.add(getString("ip_block".equals(key) ? R.string.main_backup_off_ip_block
-                        : "fragment_hello".equals(key) ? R.string.main_backup_off_fragment
+                off.add(getString(BackupChanges.IP_BLOCK.equals(key) ? R.string.main_backup_off_ip_block
+                        : BackupChanges.FRAGMENT_HELLO.equals(key) ? R.string.main_backup_off_fragment
                         : R.string.main_backup_off_lists));
             }
             out.append(getString(R.string.main_backup_detail_off, String.join(", ", off)));
         }
         return out.toString();
-    }
-
-    /** The first few entries, then how many more, so a long list cannot push the Restore button off the screen. */
-    private String joinShort(List<String> items) {
-        int shown = Math.min(items.size(), 10);
-        String text = String.join(", ", items.subList(0, shown));
-        return items.size() > shown ? text + getString(R.string.main_backup_detail_more, items.size() - shown) : text;
     }
 
     /** Applies the confirmed backup off the main thread (every rule rewrites the rules file). */

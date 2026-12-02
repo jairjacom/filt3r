@@ -37,11 +37,10 @@ final class IntentGuard {
         return key(ctx, AUTOMATION_KEY);
     }
 
-    /** Makes a new automation key; the old one stops working at once. Returns the new key. */
-    static synchronized String resetAutomationKey(Context ctx) {
+    /** Makes a new automation key on the next read; the old one stops working at once. */
+    static synchronized void resetAutomationKey(Context ctx) {
         ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().remove(AUTOMATION_KEY).commit();
-        return key(ctx, AUTOMATION_KEY);
+                .edit().remove(AUTOMATION_KEY).apply(); // the in-memory copy changes at once; the disk write follows
     }
 
     /** True if the intent carries this install's automation key. */

@@ -64,7 +64,7 @@ save yourself; it holds subscription addresses and added nodes only if you tick 
 The UDP relay that hev uses to hand DNS questions to filt3r's local bridge is open to any app on the phone that
 finds its port, so another app could send DNS questions through it. hev can wrap UDP inside the logged-in TCP
 connection instead, but that mode uses a hev-only SOCKS command (FWD UDP) that the bridge does not speak, so
-it is not a setting change; this limit is known and accepted for now.
+it is not a setting change; this limit is known and accepted for now. The connection log can also name the wrong app for such a DNS question.
 
 ## Install and updates
 
