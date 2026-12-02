@@ -216,9 +216,7 @@ public final class UserOverrides {
         if (a.length() > 45 || !a.chars().allMatch(c -> c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c == ':' || c == '.')) {
             throw new IllegalArgumentException("Not an IP address");
         }
-        try {
-            java.net.InetAddress.getByName(a); // has a ':', so this is parsed as a literal and never looks anything up
-        } catch (java.net.UnknownHostException e) {
+        if (com.bridge.filt3r.core.util.IpLiteral.parse(a) == null) {
             throw new IllegalArgumentException("Not an IP address");
         }
         return a;

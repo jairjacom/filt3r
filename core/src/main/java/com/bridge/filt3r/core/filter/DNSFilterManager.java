@@ -38,7 +38,6 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.InetAddress;
 import java.net.URL;
-import java.net.UnknownHostException;
 import java.net.URLConnection;
 import java.util.Date;
 import java.util.HashSet;
@@ -57,6 +56,7 @@ import java.util.zip.ZipOutputStream;
 
 import com.bridge.filt3r.core.util.ExecutionEnvironment;
 import com.bridge.filt3r.core.util.FileLogger;
+import com.bridge.filt3r.core.util.IpLiteral;
 import com.bridge.filt3r.core.util.Logger;
 import com.bridge.filt3r.core.util.LoggerInterface;
 import com.bridge.filt3r.core.util.PatternSequence;
@@ -83,7 +83,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 	private static LoggerInterface TRAFFIC_LOG;
 
 	private static BlockedHosts hostFilter = null;
-	private static PatternSequence customIPMappings = null;
+	private static volatile PatternSequence customIPMappings = null;
 	private boolean serverStopped = true;
 	private boolean reloading_filter = false;
 	private AutoFilterUpdater autoFilterUpdater;
@@ -1199,14 +1199,14 @@ public class DNSFilterManager extends ConfigurationAccess  {
 	private void applyOverrules() throws IOException {
 		File additionalHosts = new File(getPath() + "additionalHosts.txt");
 		BufferedReader addHostIn = new BufferedReader(new InputStreamReader(new FileInputStream(additionalHosts)));
-		customIPMappings.clear();
+		PatternSequence fresh = new PatternSequence(); // a lookup on another thread never sees a half-built set
 
 		String entry = null;
 		while ((entry = addHostIn.readLine()) != null) {
 			entry = entry.trim().toLowerCase();
 			if (!entry.equals("") && !entry.startsWith("#")) {
 				if (entry.startsWith(">"))
-					applyCustomIpMapping(entry.substring(1).trim());
+					applyCustomIpMapping(fresh, entry.substring(1).trim());
 				else if (entry.startsWith("!"))
 					hostFilter.addOverrule(entry.substring(1).trim(), false);
 				else
@@ -1214,36 +1214,47 @@ public class DNSFilterManager extends ConfigurationAccess  {
 			}
 		}
 		addHostIn.close();
+		publishCustomMappings(fresh);
 	}
 
-	private void applyCustomIpMapping(String entry) {
+	private static void applyCustomIpMapping(PatternSequence mappings, String entry) {
 		StringTokenizer tokens = new StringTokenizer(entry);
 		try {
-			addCustomIpMapping(customIPMappings, tokens.nextToken().trim().toLowerCase(), tokens.nextToken().trim());
+			addCustomIpMapping(mappings, tokens.nextToken().trim().toLowerCase(), tokens.nextToken().trim());
 		} catch (Exception e) {
 			Logger.getLogger().logLine("Cannot apply custom mapping "+entry);
 			Logger.getLogger().logLine(e.toString());
 		}
 	}
 
-	private static void addCustomIpMapping(PatternSequence mappings, String host, String ip) throws UnknownHostException {
-		byte[] addressBytes = InetAddress.getByName(ip).getAddress();
+	/** @throws IllegalArgumentException if {@code ip} is not an IPv4 or IPv6 literal; the text is never looked up */
+	static void addCustomIpMapping(PatternSequence mappings, String host, String ip) {
+		InetAddress address = IpLiteral.parse(ip);
+		if (address == null) {
+			throw new IllegalArgumentException("Not an IP address");
+		}
+		byte[] addressBytes = address.getAddress();
 		mappings.addPattern((addressBytes.length == 4 ? ">4" : ">6") + host, addressBytes);
+	}
+
+	private static void publishCustomMappings(PatternSequence fresh) {
+		customIPMappings = fresh;
+		DNSResolver.setCustomMappings(fresh);
 	}
 
 	/** Replaces the custom answers ({host, ip} pairs) of the running filter at once. Not running: nothing to do, the file is read when it starts. */
 	static void applyAnswersLive(List<String[]> answers) {
-		PatternSequence mappings = customIPMappings;
-		if (mappings == null)
+		if (customIPMappings == null)
 			return;
-		mappings.clear();
+		PatternSequence fresh = new PatternSequence();
 		for (String[] a : answers) {
 			try {
-				addCustomIpMapping(mappings, a[0], a[1]);
-			} catch (UnknownHostException e) {
+				addCustomIpMapping(fresh, a[0], a[1]);
+			} catch (IllegalArgumentException e) {
 				Logger.getLogger().logLine("Cannot apply custom mapping " + a[0] + " " + a[1]);
 			}
 		}
+		publishCustomMappings(fresh);
 	}
 
 	private void reloadFilter(boolean async) throws IOException {
