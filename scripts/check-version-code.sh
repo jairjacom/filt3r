@@ -12,7 +12,8 @@ VERSION="$(version_of < "$GRADLE")"
 CODE="$(code_of < "$GRADLE")"
 [ -n "$VERSION" ] && [ -n "$CODE" ] || { echo "FAIL: appVersion or versionCode not found in $GRADLE" >&2; exit 1; }
 
-PREV="$(git tag -l 'v[0-9]*' | grep -vx "v$VERSION" | sort -V | tail -n 1 || true)"
+# `sed` maps the first "-" to "~" for the sort only: sort -V puts v1.0.0-rc.1 after v1.0.0, a release candidate must come before its release.
+PREV="$(git tag -l 'v[0-9]*' | grep -vx "v$VERSION" | sed 's/-/~/' | sort -V | sed 's/~/-/' | tail -n 1 || true)"
 if [ -z "$PREV" ]; then
   echo "no earlier release tag; versionCode $CODE accepted"
   exit 0
