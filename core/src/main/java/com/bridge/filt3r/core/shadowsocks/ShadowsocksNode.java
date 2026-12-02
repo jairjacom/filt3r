@@ -33,6 +33,7 @@ public final class ShadowsocksNode extends Node {
      */
     public static ShadowsocksNode parse(String uri) {
         String s = uri.trim();
+        NodeText.requireLinkLength(s);
         if (!s.regionMatches(true, 0, "ss://", 0, 5)) {
             throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
@@ -73,11 +74,11 @@ public final class ShadowsocksNode extends Node {
         if (colon < 0) {
             throw new MalformedLinkException(MalformedLinkException.Reason.MISSING_CREDENTIAL);
         }
-        AeadSuite suite = AeadSuite.fromMethod(userinfo.substring(0, colon));
+        String method = userinfo.substring(0, colon);
         String password = userinfo.substring(colon + 1);
 
         NodeText.HostPort endpoint = NodeText.parseHostPort(hostPort);
-        return new ShadowsocksNode(suite, password, endpoint.host(), endpoint.port(), name);
+        return of(method, password, endpoint.host(), endpoint.port(), name);
     }
 
     /** @throws MalformedLinkException on an unsupported method, empty password, empty host or bad port */
@@ -88,7 +89,8 @@ public final class ShadowsocksNode extends Node {
         if (host == null || host.isEmpty() || port < 1 || port > 65535) {
             throw new MalformedLinkException(MalformedLinkException.Reason.BAD_ADDRESS);
         }
-        return new ShadowsocksNode(AeadSuite.fromMethod(method), password, host, port, name == null ? "" : name);
+        return NodeText.requireSavable(new ShadowsocksNode(AeadSuite.fromMethod(method), password, host, port,
+                NodeText.cleanName(name)));
     }
 
     @Override

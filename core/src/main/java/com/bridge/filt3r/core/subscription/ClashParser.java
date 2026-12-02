@@ -56,6 +56,9 @@ final class ClashParser {
                 break; // next top-level key: the proxies list is over
             }
             if (body.startsWith("-")) {
+                if (items.size() >= SubscriptionParser.MAX_ENTRIES) {
+                    break;
+                }
                 String rest = body.substring(1).trim();
                 current = new HashMap<>();
                 items.add(current);

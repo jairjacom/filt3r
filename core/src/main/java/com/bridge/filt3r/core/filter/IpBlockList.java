@@ -45,6 +45,8 @@ public final class IpBlockList {
     private static final int MIN_V6_BITS = 16;
     /** isBlocked walks these one by one on every answer, so there must be few. */
     private static final int MAX_V6_PREFIXES = 5000;
+    /** Each exact IPv6 address costs about 120 bytes in a hash set, so a list near the size cap could take hundreds of MB. */
+    private static final int MAX_V6_EXACT = 50_000;
 
     private final int[] v4; // sorted, each address XOR 0x80000000 so that signed order equals unsigned order
     private final long[] ranges; // sorted, non-overlapping CIDR ranges: (first address key << 32) | last address key
@@ -262,7 +264,7 @@ public final class IpBlockList {
                 continue;
             }
             builder.add(token);
-            if (builder.count() > MAX_ENTRIES || builder.v6Prefixes.size() > MAX_V6_PREFIXES) {
+            if (builder.count() > MAX_ENTRIES || builder.v6Prefixes.size() > MAX_V6_PREFIXES || builder.v6.size() > MAX_V6_EXACT) {
                 throw new IOException("IP list has too many entries");
             }
         } while (c != -1);

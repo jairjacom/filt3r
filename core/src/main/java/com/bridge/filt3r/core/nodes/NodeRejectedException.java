@@ -12,4 +12,10 @@ public abstract class NodeRejectedException extends IllegalArgumentException {
 
     /** The reason: each subclass has its own enum, so the UI picks the text by the enum's type. */
     public abstract Enum<?> reason();
+
+    /** A list can hold thousands of bad links, each thrown and skipped; the reason is all that is used, so no stack trace is built. */
+    @Override
+    public synchronized Throwable fillInStackTrace() {
+        return this;
+    }
 }

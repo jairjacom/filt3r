@@ -1827,7 +1827,12 @@ public class MainActivity extends Activity
     @Override
     public int addManualNode(Node node) {
         // A link without a name gets its address as the name, so the list row is not blank.
-        Node named = node.name.isEmpty() ? node.withName(node.host) : node;
+        Node named;
+        try {
+            named = node.name.isEmpty() ? node.withName(node.host) : node;
+        } catch (IllegalArgumentException e) { // the link would be too long with that name
+            return NodesPanel.Backend.ADD_FAILED;
+        }
         try {
             if (!ManualNodes.add(getFilesDir(), named)) {
                 return NodesPanel.Backend.ADD_DUPLICATE;

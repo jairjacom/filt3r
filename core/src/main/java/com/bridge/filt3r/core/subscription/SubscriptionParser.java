@@ -23,6 +23,9 @@ import com.bridge.filt3r.core.util.Text;
  */
 public final class SubscriptionParser {
 
+    /** The most entries (lines, JSON servers, Clash proxies) read from one body; a hostile list cannot make the parser run for ever. */
+    public static final int MAX_ENTRIES = 10_000;
+
     /** The usable nodes (no duplicates) and the entries that were left out. */
     public static final class Result {
         public final List<Node> nodes;
@@ -63,7 +66,11 @@ public final class SubscriptionParser {
         Set<String> seen = new LinkedHashSet<>();
         List<Node> nodes = new ArrayList<>();
         ImportSkips skips = new ImportSkips();
+        int read = 0;
         for (Object o : (List<?>) root) {
+            if (++read > MAX_ENTRIES) {
+                break;
+            }
             ShadowsocksNode n = o instanceof Map ? fromEntry((Map<?, ?>) o) : null;
             if (n == null) {
                 skips.countOther();
@@ -100,10 +107,14 @@ public final class SubscriptionParser {
         Set<String> seen = new LinkedHashSet<>();
         List<Node> nodes = new ArrayList<>();
         ImportSkips skips = new ImportSkips();
+        int read = 0;
         for (String line : text.split("\\r?\\n")) {
             String l = line.trim();
             if (l.isEmpty()) {
                 continue;
+            }
+            if (++read > MAX_ENTRIES) {
+                break;
             }
             try {
                 Node n = NodeUri.parse(l);
