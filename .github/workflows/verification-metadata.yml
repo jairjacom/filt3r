@@ -1,10 +1,11 @@
 name: verification-metadata
 
-# TEMPORARY, only on chore/dependency-verification: runs the same Gradle tasks as release-check with
-# --write-verification-metadata and uploads the generated file. Deleted again once the metadata is committed.
+# Refreshes gradle/verification-metadata.xml after a dependency or plugin change. Run it by hand on the branch
+# that changes the dependency (Actions tab, or `gh workflow run verification-metadata.yml --ref <branch>`), download
+# the `verification-metadata` artifact, review the diff, and commit the file. It runs the same Gradle tasks as
+# release-check with --write-verification-metadata, so entries already in the file are kept and new ones are added.
 on:
-  push:
-    branches: [chore/dependency-verification]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -41,11 +42,6 @@ jobs:
       # No setup-gradle here: a warm cache could hide artifacts from the metadata.
       - name: Write verification metadata for the tasks CI runs
         run: ./gradlew --write-verification-metadata sha256 :core:test :app:assembleRelease --no-daemon
-
-      - name: Summary
-        run: |
-          wc -l gradle/verification-metadata.xml
-          grep -c '<component ' gradle/verification-metadata.xml
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
