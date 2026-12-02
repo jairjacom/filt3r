@@ -140,7 +140,7 @@ public final class NodeManager {
     private final Map<String, Entry> entries = new HashMap<>();
     private final List<String> order = new ArrayList<>();
     private final LongSupplier clock;
-    private final LongSupplier wallClock; // display ages only
+    private final LongSupplier wallClock; // display ages, the end of a saved certificate blacklisting
     private boolean online = true; // false while the device has no network
     private final Listener listener;
     private PinListener pinListener;
@@ -796,7 +796,8 @@ public final class NodeManager {
             long now = clock.getAsLong();
             for (Map.Entry<String, Long> saved : untilWallMs.entrySet()) {
                 Entry e = entries.get(saved.getKey());
-                long remaining = Math.min(saved.getValue() - wallNow, CERT_BLACKLIST_MS);
+                long until = saved.getValue();
+                long remaining = until <= wallNow ? 0 : Math.min(until - wallNow, CERT_BLACKLIST_MS); // no overflow from a damaged file
                 if (e != null && remaining > 0) {
                     e.certificate = true;
                     e.blacklistedUntil = now + remaining;

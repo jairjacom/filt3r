@@ -185,7 +185,7 @@ public final class WebSocketConnection {
         while (pendingPong.get() != null && writeLock.tryLock()) {
             try {
                 byte[] payload = pendingPong.getAndSet(null);
-                if (payload != null) {
+                if (payload != null && !closeSent.get()) { // nothing follows our Close frame
                     sink.write(maskedFrame(OP_PONG, payload, 0, payload.length));
                     sink.flush();
                 }
