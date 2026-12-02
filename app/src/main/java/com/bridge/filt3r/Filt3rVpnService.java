@@ -22,6 +22,7 @@ import android.os.FileObserver;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
@@ -350,7 +351,9 @@ public class Filt3rVpnService extends VpnService {
             QueryLog queryLog = QueryLogs.get(this);
             NodeStore store = new NodeStore(getFilesDir(), settings.activeSubscriptions(), settings.hiddenNodes(),
                     settings::subscriptionUrl);
-            NodeManager manager = new NodeManager(node -> onCurrentNodeChanged(node));
+            // elapsedRealtime keeps counting while the phone sleeps, so a blacklisting does not outlive its time.
+            NodeManager manager = new NodeManager(node -> onCurrentNodeChanged(node), SystemClock::elapsedRealtime,
+                    System::currentTimeMillis);
             manager.setDiagnostics(line -> Log.i(TAG, line));
             manager.setPinListener((gone, dead) -> {
                 settings.setPinnedNode(null);
@@ -424,7 +427,7 @@ public class Filt3rVpnService extends VpnService {
             if (list.isEmpty()) {
                 throw new IOException("no nodes: add a subscription URL in Settings and switch it on");
             }
-            List<String> certBlacklisted = PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE));
+            Map<String, Long> certBlacklisted = PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE));
             manager.setNodes(list);
             manager.restorePermanent(certBlacklisted); // right after setNodes: saveCertBlacklist skips a manager with no nodes
             manager.restoreRanks(NodeRankFile.read(new File(getFilesDir(), RANKS_FILE), System.currentTimeMillis()));
@@ -664,6 +667,12 @@ public class Filt3rVpnService extends VpnService {
         }
     }
 
+    /** The device moved to another network: certificate blacklistings seen on the old one end, here and in the saved file. */
+    private void certificateNetworkChanged(NodeManager manager) {
+        manager.networkChanged();
+        saveCertBlacklist(getFilesDir(), manager);
+    }
+
     /**
      * Tells the manager when the device loses or regains its network, so an outage is not counted
      * as every node failing. Our own app is excluded from the VPN, so the default network seen
@@ -682,9 +691,13 @@ public class Filt3rVpnService extends VpnService {
         ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network n) {
-                last.set(n);
+                Network previous = last.getAndSet(n);
                 manager.setOnline(true);
-                saveCertBlacklist(getFilesDir(), manager); // coming back from an outage ends certificate blacklistings
+                if (previous != null && !previous.equals(n)) {
+                    certificateNetworkChanged(manager); // Wi-Fi to Wi-Fi, say: the type did not change but the network did
+                } else {
+                    saveCertBlacklist(getFilesDir(), manager); // coming back from an outage ends certificate blacklistings
+                }
                 NodeRuntime r = runtime;
                 if (r != null && nodes == manager && manager.current() == null) {
                     r.recoverNodes();
@@ -719,8 +732,7 @@ public class Filt3rVpnService extends VpnService {
                 if (before == 0) {
                     manager.setOnline(true); // clears the failures counted around the outage
                 }
-                manager.networkChanged(); // a certificate failure seen on the old network no longer counts
-                saveCertBlacklist(getFilesDir(), manager);
+                certificateNetworkChanged(manager);
                 NodeRuntime r = runtime;
                 if (r != null && nodes == manager) {
                     if (manager.current() == null) {

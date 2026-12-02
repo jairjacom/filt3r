@@ -12,14 +12,16 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * A WebSocket client (RFC 6455) over an already connected stream, used as a byte pipe: bytes written
  * leave as masked binary frames, data frames received are handed out as one stream. Control frames are
  * handled here (ping is answered with pong, close ends the stream). No extensions, no sub-protocols, no
- * text conversion. Reading and writing may run on different threads; writes are serialised, and a pong or close
- * reply that finds a write in progress is dropped, so the reader never waits behind a stuck writer.
+ * text conversion. Reading and writing may run on different threads; writes are serialised, and the reader never
+ * waits behind a stuck writer: a close echo that finds a write in progress is dropped, and a pong is kept (the
+ * latest wins) and sent by the writing thread as soon as its write is through.
  */
 public final class WebSocketConnection {
 
@@ -39,6 +41,8 @@ public final class WebSocketConnection {
     private final InputStream source;
     private final OutputStream sink;
     private final ReentrantLock writeLock = new ReentrantLock();
+    /** The payload of the latest ping the reader could not answer because a writer held the lock; null if none waits. */
+    private final AtomicReference<byte[]> pendingPong = new AtomicReference<>();
     private final AtomicBoolean closeSent = new AtomicBoolean();
     private final Reader reader = new Reader();
     private final Writer writer = new Writer();
@@ -147,10 +151,60 @@ public final class WebSocketConnection {
     }
 
     /**
-     * @param dropIfBusy for a reply (pong, close echo) sent from the reading thread: another thread is writing, so the
-     *                   reply is dropped instead of making the reader wait behind a peer that stopped reading
+     * @param dropIfBusy for the close echo sent from the reading thread: another thread is writing, so it is dropped
+     *                   instead of making the reader wait behind a peer that stopped reading
      */
     private void writeFrame(int opcode, byte[] data, int off, int len, boolean dropIfBusy) throws IOException {
+        byte[] frame = maskedFrame(opcode, data, off, len);
+        if (dropIfBusy) {
+            if (!writeLock.tryLock()) {
+                return;
+            }
+        } else {
+            writeLock.lock();
+        }
+        try {
+            if (opcode == OP_BINARY && closeSent.get()) {
+                throw new IOException("websocket: closed"); // checked under the lock, so no data frame follows our Close
+            }
+            sink.write(frame);
+            sink.flush();
+        } finally {
+            writeLock.unlock();
+        }
+        if (!dropIfBusy) {
+            sendPendingPongQuietly(); // a pong the reader had to leave behind while this thread held the lock
+        }
+    }
+
+    /**
+     * Sends the pong the reader left in {@link #pendingPong}, if the lock is free; never waits for it. Whoever holds the
+     * lock calls this again after it unlocks, so a pong set while the lock was busy is not left behind.
+     */
+    private void sendPendingPong() throws IOException {
+        while (pendingPong.get() != null && writeLock.tryLock()) {
+            try {
+                byte[] payload = pendingPong.getAndSet(null);
+                if (payload != null) {
+                    sink.write(maskedFrame(OP_PONG, payload, 0, payload.length));
+                    sink.flush();
+                }
+            } finally {
+                writeLock.unlock();
+            }
+        }
+    }
+
+    /** For a writer: its own data is through, and a failing sink will fail its next write anyway. */
+    private void sendPendingPongQuietly() {
+        try {
+            sendPendingPong();
+        } catch (IOException ignored) {
+            // the next write reports it
+        }
+    }
+
+    private static byte[] maskedFrame(int opcode, byte[] data, int off, int len) {
         byte[] mask = new byte[4];
         RANDOM.nextBytes(mask);
         int lengthBytes = len < 126 ? 0 : 2; // a frame never exceeds WRITE_CHUNK, so the 8-byte form is not needed
@@ -169,22 +223,7 @@ public final class WebSocketConnection {
         for (int i = 0; i < len; i++) {
             frame[p + i] = (byte) (data[off + i] ^ mask[i & 3]);
         }
-        if (dropIfBusy) {
-            if (!writeLock.tryLock()) {
-                return;
-            }
-        } else {
-            writeLock.lock();
-        }
-        try {
-            if (opcode == OP_BINARY && closeSent.get()) {
-                throw new IOException("websocket: closed"); // checked under the lock, so no data frame follows our Close
-            }
-            sink.write(frame);
-            sink.flush();
-        } finally {
-            writeLock.unlock();
-        }
+        return frame;
     }
 
     private final class Writer extends OutputStream {
@@ -209,6 +248,7 @@ public final class WebSocketConnection {
             } finally {
                 writeLock.unlock();
             }
+            sendPendingPongQuietly();
         }
     }
 
@@ -313,7 +353,8 @@ public final class WebSocketConnection {
                         return false;
                     }
                     if (opcode == OP_PING) {
-                        writeFrame(OP_PONG, payload, 0, payload.length, true);
+                        pendingPong.set(payload); // latest ping wins; an RFC 6455 endpoint must answer, if only late
+                        sendPendingPong();
                     }
                     continue; // pong or ping handled
                 }

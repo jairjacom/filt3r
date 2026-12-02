@@ -2,10 +2,10 @@ package com.bridge.filt3r.core.nodes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -150,8 +150,8 @@ public final class NodeManager {
     private final ScanPlan scan = new ScanPlan(); // the full scan; guarded by this
 
     public NodeManager(Listener listener) {
-        // Monotonic: a clock change must not stretch a blacklisting. Wall clock: only for "N min ago" texts,
-        // because the monotonic one stops while the phone sleeps.
+        // Monotonic: a clock change must not stretch a blacklisting. Wall clock: only for "N min ago" texts and
+        // for saving the end of a blacklisting, because the monotonic one stops while the phone sleeps.
         this(listener, () -> System.nanoTime() / 1_000_000, System::currentTimeMillis);
     }
 
@@ -159,7 +159,12 @@ public final class NodeManager {
         this(listener, clock, clock);
     }
 
-    private NodeManager(Listener listener, LongSupplier clock, LongSupplier wallClock) {
+    /**
+     * @param clock     monotonic ms for blacklistings, backoff and test ages; the app passes one that keeps counting while
+     *                  the phone sleeps ({@code SystemClock::elapsedRealtime})
+     * @param wallClock wall-clock ms, for "N min ago" texts and the saved end of a certificate blacklisting
+     */
+    public NodeManager(Listener listener, LongSupplier clock, LongSupplier wallClock) {
         this.listener = listener;
         this.clock = clock;
         this.wallClock = wallClock;
@@ -760,26 +765,41 @@ public final class NodeManager {
         }
     }
 
-    /** Keys ({@code host:port}) of the nodes whose certificate blacklisting is still running, to save between runs. */
-    public synchronized List<String> exportPermanent() {
-        List<String> out = new ArrayList<>();
+    /**
+     * The nodes whose certificate blacklisting is still running, key ({@code host:port}) to the wall-clock ms it ends,
+     * to save between runs. The wall clock is used because the monotonic one means nothing after a restart.
+     */
+    public synchronized Map<String, Long> exportPermanent() {
+        Map<String, Long> out = new LinkedHashMap<>();
+        long wallNow = wallClock.getAsLong();
+        long now = clock.getAsLong();
         for (String k : order) {
-            if (certBlacklisted(entries.get(k))) {
-                out.add(k);
+            Entry e = entries.get(k);
+            if (certBlacklisted(e)) {
+                out.put(k, wallNow + (e.blacklistedUntil - now));
             }
         }
         return out;
     }
 
-    /** Blacklists the listed nodes after a certificate failure again for a fresh {@link #CERT_BLACKLIST_MS} after a restart; keys of nodes that are not listed are ignored. */
-    public void restorePermanent(Collection<String> keys) {
+    /**
+     * Blacklists the listed nodes again after a restart for what is left of their time, at most
+     * {@link #CERT_BLACKLIST_MS}; one whose time has run out is not restored. Keys of nodes that are not listed
+     * are ignored.
+     *
+     * @param untilWallMs key ({@code host:port}) to the wall-clock ms the blacklisting ends, as {@link #exportPermanent} gave it
+     */
+    public void restorePermanent(Map<String, Long> untilWallMs) {
         boolean changed;
         synchronized (this) {
-            for (String k : keys) {
-                Entry e = entries.get(k);
-                if (e != null) {
+            long wallNow = wallClock.getAsLong();
+            long now = clock.getAsLong();
+            for (Map.Entry<String, Long> saved : untilWallMs.entrySet()) {
+                Entry e = entries.get(saved.getKey());
+                long remaining = Math.min(saved.getValue() - wallNow, CERT_BLACKLIST_MS);
+                if (e != null && remaining > 0) {
                     e.certificate = true;
-                    e.blacklistedUntil = clock.getAsLong() + CERT_BLACKLIST_MS;
+                    e.blacklistedUntil = now + remaining;
                 }
             }
             changed = reselect(current);

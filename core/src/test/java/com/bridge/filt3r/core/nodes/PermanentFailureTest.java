@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,10 +136,11 @@ class PermanentFailureTest {
     }
 
     @Test
-    void aSavedPermanentBlacklistingComesBackOnANewManager() {
+    void aSavedPermanentBlacklistingComesBackOnANewManagerWithItsRemainingTime() {
         manager.recordFailure(a, "dial failed", new BadCertificate());
-        List<String> saved = manager.exportPermanent();
-        assertEquals(List.of("a.example:" + a.port), saved);
+        clock.now += 2 * 3_600_000L;
+        Map<String, Long> saved = manager.exportPermanent();
+        assertEquals(Map.of("a.example:" + a.port, 1_000_000L + NodeManager.CERT_BLACKLIST_MS), saved);
 
         NodeManager fresh = new NodeManager(n -> { }, clock);
         fresh.setNodes(List.of(a, b));
@@ -146,5 +148,34 @@ class PermanentFailureTest {
         assertEquals(1, fresh.blacklistedCount());
         fresh.recordTest(b, 300);
         assertSame(b, fresh.current());
+        clock.now += NodeManager.CERT_BLACKLIST_MS - 2 * 3_600_000L; // what is left of the six hours
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void aSavedBlacklistingWhoseTimeRanOutWhileTheAppWasStoppedIsNotRestored() {
+        NodeManager fresh = new NodeManager(n -> { }, clock);
+        fresh.setNodes(List.of(a, b));
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now));
+        assertEquals(0, fresh.blacklistedCount());
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now - 1));
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void aSavedEndTimeFarInTheFutureIsCutToTheFixedTime() {
+        NodeManager fresh = new NodeManager(n -> { }, clock);
+        fresh.setNodes(List.of(a, b));
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now + 100 * 3_600_000L));
+        assertEquals(1, fresh.blacklistedCount());
+        clock.now += NodeManager.CERT_BLACKLIST_MS;
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void goingOnlineWhenAlreadyOnlineKeepsACertificateBlacklisting() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        manager.setOnline(true);
+        assertEquals(1, manager.blacklistedCount());
     }
 }

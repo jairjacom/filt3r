@@ -52,7 +52,7 @@ final class NodeStore {
     /** True if a subscription has no cached nodes yet: just added, or never downloaded. */
     boolean anySubscriptionWithoutNodes() {
         for (Settings.Subscription s : subscriptions) {
-            if (cachedLines(s).isEmpty()) {
+            if (cachedLines(dir, s).isEmpty()) {
                 return true;
             }
         }
@@ -73,7 +73,7 @@ final class NodeStore {
             }
         }
         for (Settings.Subscription s : subscriptions) {
-            for (String line : cachedLines(s)) {
+            for (String line : cachedLines(dir, s)) {
                 try {
                     Node n = NodeUri.parse(line);
                     if (hidden.contains(NodeManager.keyOf(n))) {
@@ -106,9 +106,13 @@ final class NodeStore {
         return sourceKinds;
     }
 
+    private static File cacheFile(File dir, int slot) {
+        return new File(dir, "nodes_" + slot + ".txt");
+    }
+
     /** When the slot's cache was last downloaded (wall-clock ms), or 0 if it has none or it belongs to another address. */
     static long updatedAt(File filesDir, Settings.Subscription s) {
-        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
+        File f = cacheFile(filesDir, s.slot);
         if (!f.isFile()) {
             return 0;
         }
@@ -152,7 +156,7 @@ final class NodeStore {
         if (latest != null && latest.url.equals(s.url) && latest.skips != null) {
             return latest.skips;
         }
-        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
+        File f = cacheFile(filesDir, s.slot);
         if (!f.isFile()) {
             return null;
         }
@@ -175,7 +179,7 @@ final class NodeStore {
      */
     static void forgetSlot(File filesDir, int slot) {
         synchronized (SLOT_LOCK) {
-            new File(filesDir, "nodes_" + slot + ".txt").delete();
+            cacheFile(filesDir, slot).delete();
             new File(filesDir, "nodes_" + slot + ".tmp").delete();
             ATTEMPTS.remove(slot);
         }
@@ -189,25 +193,7 @@ final class NodeStore {
 
     /** How many nodes the slot's cache holds (0 if it has none or it belongs to another address). */
     static int cachedCount(File filesDir, Settings.Subscription s) {
-        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
-        if (!f.isFile()) {
-            return 0;
-        }
-        int count = 0;
-        try {
-            List<String> lines = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
-            if (lines.isEmpty() || !lines.get(0).equals(URL_MARK + s.url)) {
-                return 0;
-            }
-            for (String line : lines) {
-                if (!line.trim().isEmpty() && !line.startsWith("#")) {
-                    count++;
-                }
-            }
-        } catch (IOException e) {
-            return 0;
-        }
-        return count;
+        return cachedLines(filesDir, s).size();
     }
 
     /** True if a subscription has no cache yet or its cache is older than its update interval. */
@@ -232,7 +218,7 @@ final class NodeStore {
         int attempted = 0;
         int ok = 0;
         for (Settings.Subscription s : subscriptions) {
-            if (onlyDue && !isDue(s)) {
+            if (!isCurrent(s) || (onlyDue && !isDue(s))) {
                 continue;
             }
             attempted++;
@@ -261,7 +247,7 @@ final class NodeStore {
         int attempted = 0;
         int ok = 0;
         for (Settings.Subscription s : subscriptions) {
-            if (!cachedLines(s).isEmpty() || (!retryFailed && lastError(s) != null)) {
+            if (!isCurrent(s) || !cachedLines(dir, s).isEmpty() || (!retryFailed && lastError(s) != null)) {
                 continue;
             }
             attempted++;
@@ -312,7 +298,7 @@ final class NodeStore {
         }
     }
 
-    /** Lock {@link #SLOT_LOCK} held. True if the slot still has the address {@code s} was downloaded for. */
+    /** True if the slot still has the address {@code s} was downloaded for (the settings are read afresh). */
     private boolean isCurrent(Settings.Subscription s) {
         return s.url.equals(currentUrl.apply(s.slot));
     }
@@ -346,14 +332,11 @@ final class NodeStore {
         return false;
     }
 
+    /** A slot that is no longer current (its address was removed or changed since this run began) is never due. */
     private boolean isDue(Settings.Subscription s) {
-        File f = file(s);
-        return cachedLines(s).isEmpty()
-                || System.currentTimeMillis() - f.lastModified() > s.intervalHours * 3_600_000L;
-    }
-
-    private File file(Settings.Subscription s) {
-        return new File(dir, "nodes_" + s.slot + ".txt");
+        return isCurrent(s)
+                && (cachedLines(dir, s).isEmpty()
+                || System.currentTimeMillis() - cacheFile(dir, s.slot).lastModified() > s.intervalHours * 3_600_000L);
     }
 
     private void save(Settings.Subscription s, List<Node> nodes, ImportSkips skips) throws IOException {
@@ -364,13 +347,13 @@ final class NodeStore {
         }
         File tmp = new File(dir, "nodes_" + s.slot + ".tmp");
         Files.write(tmp.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-        Files.move(tmp.toPath(), file(s).toPath(), StandardCopyOption.REPLACE_EXISTING);
+        Files.move(tmp.toPath(), cacheFile(dir, s.slot).toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     /** The node lines of the slot's cache, or none if there is no cache or it belongs to another URL. */
-    private List<String> cachedLines(Settings.Subscription s) {
+    private static List<String> cachedLines(File dir, Settings.Subscription s) {
         List<String> out = new ArrayList<>();
-        File f = file(s);
+        File f = cacheFile(dir, s.slot);
         if (!f.isFile()) {
             return out;
         }

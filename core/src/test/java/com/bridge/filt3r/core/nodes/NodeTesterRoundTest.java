@@ -1,5 +1,7 @@
 package com.bridge.filt3r.core.nodes;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,5 +64,64 @@ class NodeTesterRoundTest {
         } finally {
             probe.release.countDown();
         }
+    }
+
+    /** Answers or fails only after release: node a works, node b fails with a certificate-type error. */
+    private static final class LateProbe implements NodeProbe {
+        final CountDownLatch entered = new CountDownLatch(2);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch leaving = new CountDownLatch(2);
+
+        private static final class BadCertificate extends PermanentNodeException {
+            BadCertificate() {
+                super("certificate check failed", null);
+            }
+        }
+
+        @Override
+        public long test(Node node) throws IOException {
+            entered.countDown();
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    release.await();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            leaving.countDown();
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            if (node.host.equals("a.example")) {
+                return 100;
+            }
+            throw new BadCertificate();
+        }
+
+        @Override
+        public boolean works(Node node) {
+            return false;
+        }
+    }
+
+    @Test
+    void aProbeThatFinishesAfterTheCancelRecordsNothing() throws Exception {
+        NodeManager manager = new NodeManager(n -> { });
+        List<Node> nodes = List.of(TestSupport.node("a.example"), TestSupport.node("b.example"));
+        manager.setNodes(nodes);
+        LateProbe probe = new LateProbe();
+        NodeTester.Round round = NodeTester.start(manager, nodes, 2, probe);
+        assertTrue(probe.entered.await(5, TimeUnit.SECONDS));
+
+        round.cancel();
+        probe.release.countDown();
+        assertTrue(probe.leaving.await(5, TimeUnit.SECONDS));
+        Thread.sleep(300); // the probes' threads now run their recording code, if they still do
+
+        assertNull(manager.current(), "a success of a cancelled round must not be recorded");
+        assertEquals(0, manager.blacklistedCount(), "a failure of a cancelled round must not be recorded");
+        assertEquals(0, manager.lastRoundMs());
     }
 }

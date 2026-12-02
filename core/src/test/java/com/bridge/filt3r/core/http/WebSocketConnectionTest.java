@@ -327,6 +327,7 @@ class WebSocketConnectionTest {
     private static final class StuckSink extends java.io.OutputStream {
         final java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        private final ByteArrayOutputStream written = new ByteArrayOutputStream(); // what got through after the release
 
         @Override
         public void write(int b) throws IOException {
@@ -340,6 +341,15 @@ class WebSocketConnectionTest {
                 release.await();
             } catch (InterruptedException e) {
                 throw new IOException(e);
+            }
+            synchronized (written) {
+                written.write(b, off, len);
+            }
+        }
+
+        byte[] written() {
+            synchronized (written) {
+                return written.toByteArray();
             }
         }
     }
@@ -379,6 +389,35 @@ class WebSocketConnectionTest {
             sink.release.countDown();
             writer.join(5000);
         }
+    }
+
+    @Test
+    void aPongHeldBackBehindAStuckWriterIsSentOnceTheWriteIsThrough() throws Exception {
+        StuckSink sink = new StuckSink();
+        byte[] incoming = concat(serverFrame(9, true, "one".getBytes(StandardCharsets.US_ASCII)),
+                serverFrame(9, true, "two".getBytes(StandardCharsets.US_ASCII)),
+                serverFrame(2, true, pattern(10)));
+        WebSocketConnection ws = WebSocketConnection.onUpgraded(new ByteArrayInputStream(incoming), sink);
+        Thread writer = stickAWriter(ws, sink);
+        try {
+            byte[] got = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ws.in().readNBytes(10);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(3, TimeUnit.SECONDS);
+            assertArrayEquals(pattern(10), got);
+        } finally {
+            sink.release.countDown();
+            writer.join(5000);
+        }
+
+        List<Frame> frames = clientFrames(sink.written());
+        assertEquals(2, frames.size(), "the write, then one pong (the latest ping wins)");
+        assertEquals(2, frames.get(0).opcode());
+        assertEquals(10, frames.get(1).opcode());
+        assertArrayEquals("two".getBytes(StandardCharsets.US_ASCII), frames.get(1).payload());
     }
 
     @Test

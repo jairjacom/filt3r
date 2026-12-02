@@ -172,11 +172,17 @@ public final class NodeTester implements NodeProbe {
         for (Node n : nodes) {
             pool.execute(() -> {
                 try {
-                    manager.recordTest(n, probe.test(n));
+                    long ms = probe.test(n);
+                    if (round.cancelled) {
+                        return; // the session that started this round is gone: its manager must not hear the result
+                    }
+                    manager.recordTest(n, ms);
                     round.anyOk.set(true);
                     round.firstOk.countDown();
                 } catch (IOException | RuntimeException e) {
-                    manager.recordFailure(n, "test failed, " + e.getClass().getSimpleName(), e);
+                    if (!round.cancelled) {
+                        manager.recordFailure(n, "test failed, " + e.getClass().getSimpleName(), e);
+                    }
                 } finally {
                     round.allDone.countDown();
                     if (round.allDone.getCount() == 0) {
