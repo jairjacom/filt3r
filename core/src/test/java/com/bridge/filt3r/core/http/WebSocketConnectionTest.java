@@ -322,4 +322,122 @@ class WebSocketConnectionTest {
                     "h.example.org", "/"));
         }
     }
+
+    /** A sink whose first write blocks until {@code release}: a peer that stopped reading. */
+    private static final class StuckSink extends java.io.OutputStream {
+        final java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        private final ByteArrayOutputStream written = new ByteArrayOutputStream(); // what got through after the release
+
+        @Override
+        public void write(int b) throws IOException {
+            write(new byte[] {(byte) b}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            entered.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+            synchronized (written) {
+                written.write(b, off, len);
+            }
+        }
+
+        byte[] written() {
+            synchronized (written) {
+                return written.toByteArray();
+            }
+        }
+    }
+
+    /** Starts a writer that sticks inside the sink, holding the write lock; returns once it is stuck. */
+    private static Thread stickAWriter(WebSocketConnection ws, StuckSink sink) throws InterruptedException {
+        Thread writer = new Thread(() -> {
+            try {
+                ws.out().write(pattern(5));
+            } catch (IOException ignored) {
+                // released at the end of the test
+            }
+        });
+        writer.setDaemon(true);
+        writer.start();
+        assertTrue(sink.entered.await(5, TimeUnit.SECONDS));
+        return writer;
+    }
+
+    @Test
+    void aPongDoesNotBlockTheReaderBehindAStuckWriter() throws Exception {
+        StuckSink sink = new StuckSink();
+        byte[] incoming = concat(serverFrame(9, true, "ping".getBytes(StandardCharsets.US_ASCII)),
+                serverFrame(2, true, pattern(10)));
+        WebSocketConnection ws = WebSocketConnection.onUpgraded(new ByteArrayInputStream(incoming), sink);
+        Thread writer = stickAWriter(ws, sink);
+        try {
+            byte[] got = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ws.in().readNBytes(10);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(3, TimeUnit.SECONDS);
+            assertArrayEquals(pattern(10), got);
+        } finally {
+            sink.release.countDown();
+            writer.join(5000);
+        }
+    }
+
+    @Test
+    void aPongHeldBackBehindAStuckWriterIsSentOnceTheWriteIsThrough() throws Exception {
+        StuckSink sink = new StuckSink();
+        byte[] incoming = concat(serverFrame(9, true, "one".getBytes(StandardCharsets.US_ASCII)),
+                serverFrame(9, true, "two".getBytes(StandardCharsets.US_ASCII)),
+                serverFrame(2, true, pattern(10)));
+        WebSocketConnection ws = WebSocketConnection.onUpgraded(new ByteArrayInputStream(incoming), sink);
+        Thread writer = stickAWriter(ws, sink);
+        try {
+            byte[] got = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ws.in().readNBytes(10);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(3, TimeUnit.SECONDS);
+            assertArrayEquals(pattern(10), got);
+        } finally {
+            sink.release.countDown();
+            writer.join(5000);
+        }
+
+        List<Frame> frames = clientFrames(sink.written());
+        assertEquals(2, frames.size(), "the write, then one pong (the latest ping wins)");
+        assertEquals(2, frames.get(0).opcode());
+        assertEquals(10, frames.get(1).opcode());
+        assertArrayEquals("two".getBytes(StandardCharsets.US_ASCII), frames.get(1).payload());
+    }
+
+    @Test
+    void aCloseReplyDoesNotBlockTheReaderBehindAStuckWriter() throws Exception {
+        StuckSink sink = new StuckSink();
+        WebSocketConnection ws = WebSocketConnection.onUpgraded(
+                new ByteArrayInputStream(serverFrame(8, true, new byte[] {0x03, (byte) 0xE8})), sink);
+        Thread writer = stickAWriter(ws, sink);
+        try {
+            int end = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ws.in().read();
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).get(3, TimeUnit.SECONDS);
+            assertEquals(-1, end);
+        } finally {
+            sink.release.countDown();
+            writer.join(5000);
+        }
+    }
 }

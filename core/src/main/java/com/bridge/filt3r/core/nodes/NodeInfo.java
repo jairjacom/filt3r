@@ -12,7 +12,7 @@ public final class NodeInfo {
         WORKING,
         /** Never tested, or only failed so far without reaching the blacklist. */
         UNTESTED,
-        /** Failed {@value NodeManager#FAILURES_TO_BLACKLIST} times in a row; skipped until the next subscription update. */
+        /** Failed {@value NodeManager#FAILURES_TO_BLACKLIST} times in a row, or its certificate failed; skipped for a while. */
         BLACKLISTED
     }
 

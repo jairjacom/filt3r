@@ -2,10 +2,10 @@ package com.bridge.filt3r.core.nodes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -27,7 +27,8 @@ public final class NodeManager {
     public static final int FAILURES_TO_BLACKLIST = 3;
     static final long BLACKLIST_BASE_MS = 5 * 60_000L;
     static final long BLACKLIST_MAX_MS = 60 * 60_000L;
-    private static final long PERMANENT = Long.MAX_VALUE; // blacklistedUntil: until the node list is replaced
+    /** How long a node stays out after a certificate failure (see {@link PermanentNodeException}); monotonic clock. */
+    static final long CERT_BLACKLIST_MS = 6 * 60 * 60_000L;
     private static final int SAMPLES = 5;
 
     /** A node is fast when its median test time is under this (ms). */
@@ -73,6 +74,7 @@ public final class NodeManager {
         int outcomeNext;
         int strikes;    // blacklistings since the last working test
         long blacklistedUntil; // clock time (ms); 0 = never blacklisted
+        boolean certificate;   // blacklistedUntil came from a certificate failure, not from the three-strikes backoff
         Boolean ipv6;   // null until probed: does the node reach IPv6 destinations?
         long speedBps = -1; // download speed through the node, -1 if never measured
 
@@ -138,7 +140,7 @@ public final class NodeManager {
     private final Map<String, Entry> entries = new HashMap<>();
     private final List<String> order = new ArrayList<>();
     private final LongSupplier clock;
-    private final LongSupplier wallClock; // display ages only
+    private final LongSupplier wallClock; // display ages, the end of a saved certificate blacklisting
     private boolean online = true; // false while the device has no network
     private final Listener listener;
     private PinListener pinListener;
@@ -148,8 +150,8 @@ public final class NodeManager {
     private final ScanPlan scan = new ScanPlan(); // the full scan; guarded by this
 
     public NodeManager(Listener listener) {
-        // Monotonic: a clock change must not stretch a blacklisting. Wall clock: only for "N min ago" texts,
-        // because the monotonic one stops while the phone sleeps.
+        // Monotonic: a clock change must not stretch a blacklisting. Wall clock: only for "N min ago" texts and
+        // for saving the end of a blacklisting, because the monotonic one stops while the phone sleeps.
         this(listener, () -> System.nanoTime() / 1_000_000, System::currentTimeMillis);
     }
 
@@ -157,7 +159,12 @@ public final class NodeManager {
         this(listener, clock, clock);
     }
 
-    private NodeManager(Listener listener, LongSupplier clock, LongSupplier wallClock) {
+    /**
+     * @param clock     monotonic ms for blacklistings, backoff and test ages; the app passes one that keeps counting while
+     *                  the phone sleeps ({@code SystemClock::elapsedRealtime})
+     * @param wallClock wall-clock ms, for "N min ago" texts and the saved end of a certificate blacklisting
+     */
+    public NodeManager(Listener listener, LongSupplier clock, LongSupplier wallClock) {
         this.listener = listener;
         this.clock = clock;
         this.wallClock = wallClock;
@@ -207,6 +214,46 @@ public final class NodeManager {
         return clock.getAsLong() < e.blacklistedUntil;
     }
 
+    private boolean certBlacklisted(Entry e) {
+        return e.certificate && blacklisted(e);
+    }
+
+    /**
+     * Tells the manager whether the Android network the VPN runs over is validated, that is has
+     * NET_CAPABILITY_VALIDATED: Android's own internet check passed, so it is no captive portal. Starts true.
+     * While it is false a {@link PermanentNodeException} is an ordinary failure (three strikes, with backoff),
+     * because a portal or a filtering network shows every node a certificate that is not theirs.
+     */
+    public void setNetworkValidated(boolean validated) {
+        networkValidated = validated;
+    }
+
+    /**
+     * The device moved to another network (Wi-Fi to mobile, say): every certificate blacklisting ends, because
+     * the failure may have come from the old network. Timed blacklistings are left alone; {@link #setOnline}
+     * clears those when the network comes back.
+     */
+    public void networkChanged() {
+        boolean changed;
+        synchronized (this) {
+            clearCertificateBlacklisting();
+            changed = reselect(current);
+        }
+        notifyChange(changed);
+    }
+
+    /** Lock held. */
+    private void clearCertificateBlacklisting() {
+        for (Entry e : entries.values()) {
+            if (e.certificate) {
+                e.certificate = false;
+                e.blacklistedUntil = 0;
+            }
+        }
+    }
+
+    private volatile boolean networkValidated = true; // see setNetworkValidated
+
     /** False while {@link #setOnline} was last told the device has no network. */
     public synchronized boolean isOnline() {
         return online;
@@ -214,18 +261,25 @@ public final class NodeManager {
 
     /**
      * Tells the manager whether the device has a network. Nothing is counted against a node while
-     * it has none. Whenever the network comes back (or changes) every failure count and blacklisting
-     * is cleared, because an outage looks exactly like every node dying.
+     * it has none. Whenever the network comes back every failure count and blacklisting, certificate
+     * ones too, is cleared, because an outage looks exactly like every node dying.
      */
     public void setOnline(boolean value) {
         boolean changed = false;
         synchronized (this) {
+            boolean wasOffline = !online;
             online = value;
             if (value) {
+                if (wasOffline) {
+                    clearCertificateBlacklisting();
+                }
                 for (Entry e : entries.values()) {
                     e.failures = 0;
                     e.strikes = 0;
-                    e.blacklistedUntil = e.blacklistedUntil == PERMANENT ? PERMANENT : 0;
+                    if (!certBlacklisted(e)) {
+                        e.blacklistedUntil = 0;
+                        e.certificate = false;
+                    }
                 }
                 changed = reselect(current);
             }
@@ -240,7 +294,8 @@ public final class NodeManager {
     /**
      * Replaces the node list after the node files changed but no subscription was downloaded (a node
      * was added or removed). Test times of nodes that are still listed are kept; failures and timed
-     * blacklisting start over, but a node blacklisted for good (see {@link PermanentNodeException}) stays out.
+     * blacklisting start over, but a node whose certificate failed (see {@link PermanentNodeException}) stays out
+     * for the rest of its {@link #CERT_BLACKLIST_MS}.
      */
     public void setNodes(List<Node> nodes) {
         replaceNodes(nodes, true);
@@ -281,8 +336,9 @@ public final class NodeManager {
                     System.arraycopy(before.outcomes, 0, e.outcomes, 0, SAMPLES);
                     e.outcomeCount = before.outcomeCount;
                     e.outcomeNext = before.outcomeNext;
-                    if (keepPermanent && before.blacklistedUntil == PERMANENT) {
-                        e.blacklistedUntil = PERMANENT;
+                    if (keepPermanent && certBlacklisted(before)) {
+                        e.blacklistedUntil = before.blacklistedUntil;
+                        e.certificate = true;
                     }
                 }
                 entries.put(k, e);
@@ -484,10 +540,11 @@ public final class NodeManager {
      * A connection or test through this node failed; the third one in a row blacklists it. Ignored
      * while the device has no network. A node that fails again right after its blacklisting ended
      * is blacklisted again for twice as long. A {@link PermanentNodeException} (as the cause or
-     * anywhere in its chain) blacklists the node at once, until the next {@link #setNodesAfterUpdate}.
+     * anywhere in its chain) blacklists the node at once for {@link #CERT_BLACKLIST_MS}, unless the network is
+     * not validated (see {@link #setNetworkValidated}); a network change or an update of the list ends it early.
      */
     public void recordFailure(Node node, String reason, Throwable cause) {
-        for (Throwable t = cause; t != null; t = t.getCause()) {
+        for (Throwable t = cause; t != null && networkValidated; t = t.getCause()) {
             if (t instanceof PermanentNodeException) {
                 diagnose("permanent failure " + node.name + ": " + reason);
                 kill(node, true);
@@ -542,7 +599,7 @@ public final class NodeManager {
         kill(node, false);
     }
 
-    /** Blacklists at once; {@code permanent} keeps it out until the next {@link #setNodesAfterUpdate}, whatever the clock says. */
+    /** Blacklists at once; {@code permanent} (a certificate failure) keeps it out for {@link #CERT_BLACKLIST_MS} instead of the backoff span. */
     private void kill(Node node, boolean permanent) {
         boolean changed;
         Node unpinned;
@@ -551,7 +608,7 @@ public final class NodeManager {
         int strikes;
         synchronized (this) {
             Entry e = entries.get(key(node));
-            if (!online || e == null || e.blacklistedUntil == PERMANENT || (blacklisted(e) && !permanent)) {
+            if (!online || e == null || certBlacklisted(e) || (blacklisted(e) && !permanent)) {
                 return;
             }
             e.lastTriedAt = clock.getAsLong();
@@ -576,7 +633,8 @@ public final class NodeManager {
         lastUnpinned = null;
         long span = Math.min(BLACKLIST_BASE_MS << Math.min(e.strikes, 10), BLACKLIST_MAX_MS);
         e.strikes++;
-        e.blacklistedUntil = permanent ? PERMANENT : clock.getAsLong() + span;
+        e.certificate = permanent;
+        e.blacklistedUntil = clock.getAsLong() + (permanent ? CERT_BLACKLIST_MS : span);
         if (key(e.node).equals(pinned)) {
             pinned = null;
             lastUnpinned = e.node;
@@ -707,25 +765,42 @@ public final class NodeManager {
         }
     }
 
-    /** Keys ({@code host:port}) of the nodes blacklisted for good, to save between runs. */
-    public synchronized List<String> exportPermanent() {
-        List<String> out = new ArrayList<>();
+    /**
+     * The nodes whose certificate blacklisting is still running, key ({@code host:port}) to the wall-clock ms it ends,
+     * to save between runs. The wall clock is used because the monotonic one means nothing after a restart.
+     */
+    public synchronized Map<String, Long> exportPermanent() {
+        Map<String, Long> out = new LinkedHashMap<>();
+        long wallNow = wallClock.getAsLong();
+        long now = clock.getAsLong();
         for (String k : order) {
-            if (entries.get(k).blacklistedUntil == PERMANENT) {
-                out.add(k);
+            Entry e = entries.get(k);
+            if (certBlacklisted(e)) {
+                out.put(k, wallNow + (e.blacklistedUntil - now));
             }
         }
         return out;
     }
 
-    /** Blacklists the listed nodes for good again after a restart; keys of nodes that are not listed are ignored. */
-    public void restorePermanent(Collection<String> keys) {
+    /**
+     * Blacklists the listed nodes again after a restart for what is left of their time, at most
+     * {@link #CERT_BLACKLIST_MS}; one whose time has run out is not restored. Keys of nodes that are not listed
+     * are ignored.
+     *
+     * @param untilWallMs key ({@code host:port}) to the wall-clock ms the blacklisting ends, as {@link #exportPermanent} gave it
+     */
+    public void restorePermanent(Map<String, Long> untilWallMs) {
         boolean changed;
         synchronized (this) {
-            for (String k : keys) {
-                Entry e = entries.get(k);
-                if (e != null) {
-                    e.blacklistedUntil = PERMANENT;
+            long wallNow = wallClock.getAsLong();
+            long now = clock.getAsLong();
+            for (Map.Entry<String, Long> saved : untilWallMs.entrySet()) {
+                Entry e = entries.get(saved.getKey());
+                long until = saved.getValue();
+                long remaining = until <= wallNow ? 0 : Math.min(until - wallNow, CERT_BLACKLIST_MS); // no overflow from a damaged file
+                if (e != null && remaining > 0) {
+                    e.certificate = true;
+                    e.blacklistedUntil = now + remaining;
                 }
             }
             changed = reselect(current);

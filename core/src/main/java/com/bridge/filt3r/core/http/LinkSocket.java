@@ -5,7 +5,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.security.cert.CertPathValidatorException;
+import java.security.cert.CertPathValidatorException.BasicReason;
 import java.security.cert.CertificateException;
+import java.security.cert.CertificateExpiredException;
+import java.security.cert.CertificateNotYetValidException;
 
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLParameters;
@@ -52,7 +56,7 @@ public final class LinkSocket extends Socket {
         try {
             tls.startHandshake();
         } catch (SSLHandshakeException | SSLPeerUnverifiedException e) {
-            if (e instanceof SSLPeerUnverifiedException || failedOnCertificate(e)) {
+            if (isPermanentCertificateFailure(e)) {
                 throw new NodeCertificateException(e);
             }
             throw e;
@@ -90,13 +94,25 @@ public final class LinkSocket extends Socket {
         }
     }
 
-    private static boolean failedOnCertificate(Throwable e) {
+    /**
+     * Whether a failed handshake is a certificate that will not get better soon: a name that does not match or a
+     * chain that is not trusted. A certificate that is expired or not yet valid (a wrong phone clock) is not, so
+     * it takes the ordinary three strikes and the node comes back when the clock is right. Never accepts anything:
+     * the handshake has failed either way (ADR 0007).
+     */
+    static boolean isPermanentCertificateFailure(Throwable e) {
+        boolean certificate = false;
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof CertificateException) {
-                return true;
+            if (t instanceof CertificateExpiredException || t instanceof CertificateNotYetValidException) {
+                return false;
             }
+            if (t instanceof CertPathValidatorException cpv && (cpv.getReason() == BasicReason.EXPIRED
+                    || cpv.getReason() == BasicReason.NOT_YET_VALID)) {
+                return false;
+            }
+            certificate |= t instanceof CertificateException || t instanceof SSLPeerUnverifiedException;
         }
-        return false;
+        return certificate;
     }
 
     /** For a failing connect: closes without hiding the error that is already being thrown. */

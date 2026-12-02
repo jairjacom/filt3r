@@ -22,6 +22,7 @@ import android.os.FileObserver;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
@@ -182,8 +183,14 @@ public class Filt3rVpnService extends VpnService {
     private static final long RECOVERY_MAX_S = 600;
     private static final Object CERT_BLACKLIST_LOCK = new Object();
 
-    /** Writes the nodes blacklisted for good, so a reconnect does not test them again. */
+    /**
+     * Writes the nodes blacklisted after a failed certificate check, so a reconnect does not test them again.
+     * A manager that has no nodes yet (the first download is still running) is skipped: it would erase the file.
+     */
     private static void saveCertBlacklist(File filesDir, NodeManager manager) {
+        if (manager.size() == 0) {
+            return;
+        }
         synchronized (CERT_BLACKLIST_LOCK) {
             try {
                 PermanentKeyFile.write(new File(filesDir, CERT_BLACKLIST_FILE), manager.exportPermanent());
@@ -240,6 +247,7 @@ public class Filt3rVpnService extends VpnService {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile ScheduledExecutorService refresher; // subscription and resolver-list downloads
     private volatile HttpsFetcher bootstrapFetcher;      // first-run subscription download, direct
+    private volatile NodeTester.Round searchRound;       // the start search's running round, until the runtime owns it; reset by stopEverything
     private volatile HttpsFetcher filterFetcher;         // filter-list downloads through the node
     private volatile boolean starting;
     private volatile ScheduledExecutorService maintenance;
@@ -341,8 +349,11 @@ public class Filt3rVpnService extends VpnService {
             // Node connects, node tests and the first downloads use the TLS view; bypass flows keep the plain `direct`.
             FragmentingDialer nodeDirect = new FragmentingDialer(direct, settings::fragmentHello);
             QueryLog queryLog = QueryLogs.get(this);
-            NodeStore store = new NodeStore(getFilesDir(), settings.activeSubscriptions(), settings.hiddenNodes());
-            NodeManager manager = new NodeManager(node -> onCurrentNodeChanged(node));
+            NodeStore store = new NodeStore(getFilesDir(), settings.activeSubscriptions(), settings.hiddenNodes(),
+                    settings::subscriptionUrl);
+            // elapsedRealtime keeps counting while the phone sleeps, so a blacklisting does not outlive its time.
+            NodeManager manager = new NodeManager(node -> onCurrentNodeChanged(node), SystemClock::elapsedRealtime,
+                    System::currentTimeMillis);
             manager.setDiagnostics(line -> Log.i(TAG, line));
             manager.setPinListener((gone, dead) -> {
                 settings.setPinnedNode(null);
@@ -394,7 +405,12 @@ public class Filt3rVpnService extends VpnService {
                     }
                 };
                 HttpsFetcher first = new HttpsFetcher(nodeDirect.forTls(), bootstrap);
-                bootstrapFetcher = first; // stopEverything cancels it
+                synchronized (lock) {
+                    if (scope.isClosed()) {
+                        return; // stopped before the download began
+                    }
+                    bootstrapFetcher = first; // stopEverything cancels it
+                }
                 try {
                     // With nodes on hand, a subscription that already failed is left to the update through the node.
                     store.updateMissing(first, bootstrap, list.isEmpty());
@@ -411,9 +427,10 @@ public class Filt3rVpnService extends VpnService {
             if (list.isEmpty()) {
                 throw new IOException("no nodes: add a subscription URL in Settings and switch it on");
             }
+            Map<String, Long> certBlacklisted = PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE));
             manager.setNodes(list);
+            manager.restorePermanent(certBlacklisted); // right after setNodes: saveCertBlacklist skips a manager with no nodes
             manager.restoreRanks(NodeRankFile.read(new File(getFilesDir(), RANKS_FILE), System.currentTimeMillis()));
-            manager.restorePermanent(PermanentKeyFile.read(new File(getFilesDir(), CERT_BLACKLIST_FILE)));
             settings.setPinnedNode(manager.pinnedKey()); // forget a pin whose node left the list
             NodeTester tester = new NodeTester(nodeDirect, testStamp, DnsCryptStamp.parse(Settings.DEFAULT_RESOLVER_STAMP_V6));
             synchronized (lock) {
@@ -428,6 +445,13 @@ public class Filt3rVpnService extends VpnService {
             for (int round = 0; round < START_ROUNDS && manager.current() == null; round++) {
                 NodeTester.Round r = tester.startRound(manager,
                         manager.pickForTest(round == 0 ? START_ROUND_TOP : 0, START_ROUND_NODES, RANDOM), TEST_THREADS);
+                synchronized (lock) {
+                    if (scope.isClosed()) {
+                        r.cancel(); // a stop or restart came first: it did not see this round
+                        return;
+                    }
+                    searchRound = r; // stopEverything cancels it, so a restart does not wait out the round
+                }
                 boolean found = r.awaitFirstSuccess(START_GRACE_MS);
                 manager.selectBest();
                 if (found) {
@@ -643,6 +667,12 @@ public class Filt3rVpnService extends VpnService {
         }
     }
 
+    /** The device moved to another network: certificate blacklistings seen on the old one end, here and in the saved file. */
+    private void certificateNetworkChanged(NodeManager manager) {
+        manager.networkChanged();
+        saveCertBlacklist(getFilesDir(), manager);
+    }
+
     /**
      * Tells the manager when the device loses or regains its network, so an outage is not counted
      * as every node failing. Our own app is excluded from the VPN, so the default network seen
@@ -661,8 +691,13 @@ public class Filt3rVpnService extends VpnService {
         ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network n) {
-                last.set(n);
+                Network previous = last.getAndSet(n);
                 manager.setOnline(true);
+                if (previous != null && !previous.equals(n)) {
+                    certificateNetworkChanged(manager); // Wi-Fi to Wi-Fi, say: the type did not change but the network did
+                } else {
+                    saveCertBlacklist(getFilesDir(), manager); // coming back from an outage ends certificate blacklistings
+                }
                 NodeRuntime r = runtime;
                 if (r != null && nodes == manager && manager.current() == null) {
                     r.recoverNodes();
@@ -671,6 +706,9 @@ public class Filt3rVpnService extends VpnService {
 
             @Override
             public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
+                // Validated: Android's own internet check passed, so this is no captive portal. Until it is, a
+                // certificate failure is only an ordinary strike (NodeManager.setNetworkValidated).
+                manager.setNetworkValidated(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
                 int now = (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? 1 : 0)
                         | (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? 2 : 0)
                         | (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? 4 : 0);
@@ -694,6 +732,7 @@ public class Filt3rVpnService extends VpnService {
                 if (before == 0) {
                     manager.setOnline(true); // clears the failures counted around the outage
                 }
+                certificateNetworkChanged(manager);
                 NodeRuntime r = runtime;
                 if (r != null && nodes == manager) {
                     if (manager.current() == null) {
@@ -1956,6 +1995,11 @@ public class Filt3rVpnService extends VpnService {
                 if (sr != null) {
                     sr.cancel();
                 }
+            }
+            NodeTester.Round search = searchRound;
+            searchRound = null;
+            if (search != null) {
+                search.cancel(); // frees the worker thread that waits for it
             }
             HttpsFetcher first = bootstrapFetcher;
             bootstrapFetcher = null;

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,13 +61,54 @@ class PermanentFailureTest {
     }
 
     @Test
-    void theBlacklistingOutlastsTheTimeoutAndANetworkChange() {
+    void aCertificateBlacklistingOutlastsTheLongestTimedBackoff() {
         manager.recordFailure(a, "dial failed", new BadCertificate());
-        clock.now += NodeManager.BLACKLIST_MAX_MS * 10;
+        clock.now += NodeManager.BLACKLIST_MAX_MS * 5;
         assertEquals(1, manager.blacklistedCount());
+        assertSame(b, manager.current());
+    }
+
+    @Test
+    void aCertificateBlacklistingEndsAfterTheFixedTimeAndTheNodeIsTestedAgain() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        clock.now += NodeManager.CERT_BLACKLIST_MS - 1;
+        assertEquals(1, manager.blacklistedCount());
+        clock.now += 1;
+        assertEquals(0, manager.blacklistedCount());
+        assertEquals(List.of(a), manager.standbys(1));
+    }
+
+    @Test
+    void aCertificateBlacklistingEndsWhenTheNetworkComesBackOrChanges() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
         manager.setOnline(false);
         manager.setOnline(true);
+        assertEquals(0, manager.blacklistedCount());
+
+        manager.recordFailure(a, "dial failed", new BadCertificate());
         assertEquals(1, manager.blacklistedCount());
+        manager.networkChanged();
+        assertEquals(0, manager.blacklistedCount());
+    }
+
+    @Test
+    void aNetworkThatIsNotValidatedOnlyCountsACertificateFailureAsOneStrike() {
+        manager.setNetworkValidated(false);
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        assertSame(a, manager.current());
+        assertEquals(0, manager.blacklistedCount());
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        assertSame(b, manager.current());
+        clock.now += NodeManager.BLACKLIST_BASE_MS;
+        assertEquals(0, manager.blacklistedCount());
+    }
+
+    @Test
+    void aCertificateFailureCountsAgainOnceTheNetworkIsValidated() {
+        manager.setNetworkValidated(false);
+        manager.setNetworkValidated(true);
+        manager.recordFailure(a, "dial failed", new BadCertificate());
         assertSame(b, manager.current());
     }
 
@@ -74,7 +116,7 @@ class PermanentFailureTest {
     void aTimedBlacklistingBecomesPermanentWhenTheCertificateFails() {
         manager.markDead(a);
         manager.recordFailure(a, "standby test failed", new BadCertificate());
-        clock.now += NodeManager.BLACKLIST_MAX_MS * 10;
+        clock.now += NodeManager.BLACKLIST_MAX_MS * 5;
         assertEquals(1, manager.blacklistedCount());
     }
 
@@ -94,10 +136,11 @@ class PermanentFailureTest {
     }
 
     @Test
-    void aSavedPermanentBlacklistingComesBackOnANewManager() {
+    void aSavedPermanentBlacklistingComesBackOnANewManagerWithItsRemainingTime() {
         manager.recordFailure(a, "dial failed", new BadCertificate());
-        List<String> saved = manager.exportPermanent();
-        assertEquals(List.of("a.example:" + a.port), saved);
+        clock.now += 2 * 3_600_000L;
+        Map<String, Long> saved = manager.exportPermanent();
+        assertEquals(Map.of("a.example:" + a.port, 1_000_000L + NodeManager.CERT_BLACKLIST_MS), saved);
 
         NodeManager fresh = new NodeManager(n -> { }, clock);
         fresh.setNodes(List.of(a, b));
@@ -105,5 +148,34 @@ class PermanentFailureTest {
         assertEquals(1, fresh.blacklistedCount());
         fresh.recordTest(b, 300);
         assertSame(b, fresh.current());
+        clock.now += NodeManager.CERT_BLACKLIST_MS - 2 * 3_600_000L; // what is left of the six hours
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void aSavedBlacklistingWhoseTimeRanOutWhileTheAppWasStoppedIsNotRestored() {
+        NodeManager fresh = new NodeManager(n -> { }, clock);
+        fresh.setNodes(List.of(a, b));
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now));
+        assertEquals(0, fresh.blacklistedCount());
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now - 1));
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void aSavedEndTimeFarInTheFutureIsCutToTheFixedTime() {
+        NodeManager fresh = new NodeManager(n -> { }, clock);
+        fresh.setNodes(List.of(a, b));
+        fresh.restorePermanent(Map.of("a.example:" + a.port, clock.now + 100 * 3_600_000L));
+        assertEquals(1, fresh.blacklistedCount());
+        clock.now += NodeManager.CERT_BLACKLIST_MS;
+        assertEquals(0, fresh.blacklistedCount());
+    }
+
+    @Test
+    void goingOnlineWhenAlreadyOnlineKeepsACertificateBlacklisting() {
+        manager.recordFailure(a, "dial failed", new BadCertificate());
+        manager.setOnline(true);
+        assertEquals(1, manager.blacklistedCount());
     }
 }

@@ -1310,9 +1310,7 @@ public class MainActivity extends Activity
         settings.setSubscription(slot, clean, hours);
         if (old != null && !old.equals(clean)) {
             // The old subscription's node list holds its URL (often a token) and every node password.
-            new File(getFilesDir(), "nodes_" + slot + ".txt").delete();
-            new File(getFilesDir(), "nodes_" + slot + ".tmp").delete();
-            NodeStore.clearError(slot);
+            NodeStore.forgetSlot(getFilesDir(), slot);
         }
         return null;
     }
@@ -1334,23 +1332,25 @@ public class MainActivity extends Activity
 
     @Override
     public String subscriptionUpdated(int slot) {
-        long t = NodeStore.updatedAt(getFilesDir(), slot);
+        Settings.Subscription sub = null;
+        for (Settings.Subscription s : settings.subscriptions()) {
+            if (s.slot == slot) {
+                sub = s;
+            }
+        }
+        // A slot with no address, or a cache and a failure that belong to an older one, shows nothing of them.
+        long t = sub == null ? 0 : NodeStore.updatedAt(getFilesDir(), sub);
         StringBuilder sb = new StringBuilder(t <= 0 ? getString(R.string.main_subscription_not_downloaded)
                 : getString(R.string.main_subscription_updated, FilterStatusText.ago(this, t, System.currentTimeMillis())));
-        int count = NodeStore.cachedCount(getFilesDir(), slot);
+        int count = sub == null ? 0 : NodeStore.cachedCount(getFilesDir(), sub);
         if (count > 0) {
             sb.append(" · ").append(getResources().getQuantityString(R.plurals.main_subscription_nodes, count, count));
         }
-        String error = NodeStore.lastError(slot);
+        String error = sub == null ? null : NodeStore.lastError(sub);
         if (error != null) {
             sb.append('\n').append(getString(R.string.main_subscription_failed, error));
         }
-        ImportSkips skips = null;
-        for (Settings.Subscription sub : settings.subscriptions()) {
-            if (sub.slot == slot) {
-                skips = NodeStore.lastSkips(getFilesDir(), sub);
-            }
-        }
+        ImportSkips skips = sub == null ? null : NodeStore.lastSkips(getFilesDir(), sub);
         String skipText = skips == null ? "" : ImportSkipText.describe(this, skips);
         if (!skipText.isEmpty()) {
             sb.append('\n').append(skipText);

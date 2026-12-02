@@ -90,11 +90,15 @@ final class Settings {
         this.prefs = context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
+    private static String urlKey(int slot) {
+        return "sub_url_" + slot;
+    }
+
     /** Subscription slots that have a URL (switched on or off), in slot order. */
     List<Subscription> subscriptions() {
         List<Subscription> out = new ArrayList<>();
         for (int i = 0; i < MAX_SUBSCRIPTIONS; i++) {
-            String url = prefs.getString("sub_url_" + i, "").trim();
+            String url = prefs.getString(urlKey(i), "").trim();
             if (!url.isEmpty()) {
                 out.add(new Subscription(i, url,
                         Math.max(1, prefs.getInt("sub_hours_" + i, DEFAULT_INTERVAL_HOURS)),
@@ -102,6 +106,11 @@ final class Settings {
             }
         }
         return out;
+    }
+
+    /** The slot's address right now, "" if it has none. */
+    String subscriptionUrl(int slot) {
+        return prefs.getString(urlKey(slot), "").trim();
     }
 
     /** The subscriptions that supply nodes: those with a URL that are switched on. */
@@ -128,7 +137,7 @@ final class Settings {
             throw new IllegalArgumentException("slot out of range");
         }
         prefs.edit()
-                .putString("sub_url_" + slot, url.trim())
+                .putString(urlKey(slot), url.trim())
                 .putInt("sub_hours_" + slot, Math.max(1, intervalHours))
                 .apply();
     }

@@ -94,6 +94,7 @@ public final class NodeTester implements NodeProbe {
         private final CountDownLatch allDone;
         private final AtomicBoolean anyOk = new AtomicBoolean();
         private final AtomicBoolean marked = new AtomicBoolean();
+        private volatile boolean cancelled;
 
         private Round(NodeManager manager, ExecutorService pool, int count) {
             this.manager = manager;
@@ -128,24 +129,35 @@ public final class NodeTester implements NodeProbe {
             return anyOk.get();
         }
 
-        /** Waits until the round is finished or its deadline passed, then marks the round done (once). */
+        /**
+         * Waits until the round is finished, its deadline passed or it was cancelled, then marks the round done
+         * (once; not when cancelled).
+         */
         public void awaitDone() {
             try {
-                if (!pool.awaitTermination(remainingNs(), TimeUnit.NANOSECONDS)) {
+                if (!allDone.await(remainingNs(), TimeUnit.NANOSECONDS)) {
                     pool.shutdownNow();
                 }
             } catch (InterruptedException e) {
                 pool.shutdownNow();
                 Thread.currentThread().interrupt();
             }
-            if (marked.compareAndSet(false, true)) {
+            if (!cancelled && marked.compareAndSet(false, true)) {
                 manager.markRoundDone();
             }
         }
 
-        /** Stops the tests that are still running. */
+        /**
+         * Stops the tests that are still running and frees whoever waits for the round: a test stuck in a read
+         * that an interrupt cannot end must not hold up a stop or a restart.
+         */
         public void cancel() {
+            cancelled = true;
             pool.shutdownNow();
+            firstOk.countDown();
+            while (allDone.getCount() > 0) {
+                allDone.countDown();
+            }
         }
     }
 
@@ -160,11 +172,17 @@ public final class NodeTester implements NodeProbe {
         for (Node n : nodes) {
             pool.execute(() -> {
                 try {
-                    manager.recordTest(n, probe.test(n));
+                    long ms = probe.test(n);
+                    if (round.cancelled) {
+                        return; // the session that started this round is gone: its manager must not hear the result
+                    }
+                    manager.recordTest(n, ms);
                     round.anyOk.set(true);
                     round.firstOk.countDown();
                 } catch (IOException | RuntimeException e) {
-                    manager.recordFailure(n, "test failed, " + e.getClass().getSimpleName(), e);
+                    if (!round.cancelled) {
+                        manager.recordFailure(n, "test failed, " + e.getClass().getSimpleName(), e);
+                    }
                 } finally {
                     round.allDone.countDown();
                     if (round.allDone.getCount() == 0) {

@@ -62,7 +62,7 @@ public final class VmessDialer implements Dialer {
         this.epochSeconds = epochSeconds;
     }
 
-    /** @throws NodeCertificateException if the server's certificate fails the check (never fixes itself) */
+    /** @throws NodeCertificateException if the server's certificate does not match its name or is not trusted */
     @Override
     public Link dial(InetAddress address, int port, int timeoutMs) throws IOException {
         Link raw = transport.dial(serverAddress, serverPort, timeoutMs);
