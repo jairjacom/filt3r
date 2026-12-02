@@ -21,6 +21,9 @@ jobs:
       - name: versionCode must be higher than the previous release
         run: sh scripts/check-version-code.sh
 
+      - name: Release flags (a hyphenated tag is a prerelease)
+        run: sh scripts/test-release-flags.sh
+
       - name: Changelog has a section for the app version
         run: |
           set -eu

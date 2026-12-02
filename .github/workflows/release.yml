@@ -141,11 +141,15 @@ jobs:
           set -eu
           # Fails the job if CHANGELOG.md has no section for this tag, so no release goes out without notes.
           sh scripts/release-notes.sh "$TAG" > notes.md
+          # A release candidate (tag with a hyphen, e.g. v1.0.0-rc.1) is published as a prerelease, never as the latest release.
+          FLAGS="$(sh scripts/release-flags.sh "$TAG")"
           CERT="$(cat signed/cert-sha256.txt)"
           {
             echo
             echo "Signing certificate SHA-256: \`$CERT\`. Check it with: apksigner verify --print-certs <apk>"
           } >> notes.md
           cd signed
-          gh release create "$TAG" filt3r-*.apk filt3r-*.apk.sha256 --verify-tag --title "$TAG" \
+          # $FLAGS is empty or one fixed word; it must stay unquoted so an empty value adds no argument.
+          # shellcheck disable=SC2086
+          gh release create "$TAG" filt3r-*.apk filt3r-*.apk.sha256 --verify-tag --title "$TAG" $FLAGS \
             --notes-file ../notes.md
