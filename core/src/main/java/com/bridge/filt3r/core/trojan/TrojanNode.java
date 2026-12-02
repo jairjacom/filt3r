@@ -5,6 +5,8 @@ import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.requireLinkLength;
+import static com.bridge.filt3r.core.nodes.NodeText.requireSavable;
 import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
@@ -28,8 +30,6 @@ import com.bridge.filt3r.core.util.Text;
  */
 public final class TrojanNode extends Node {
 
-    private static final int MAX_LINK = 2048;
-
     public final String password;
     /** The name the certificate is checked against, and sent as SNI. */
     public final String serverName;
@@ -49,9 +49,7 @@ public final class TrojanNode extends Node {
      */
     public static TrojanNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > MAX_LINK) {
-            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
-        }
+        requireLinkLength(s);
         if (!s.regionMatches(true, 0, "trojan://", 0, 9)) {
             throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
@@ -114,7 +112,7 @@ public final class TrojanNode extends Node {
         if (!NodeText.isServerName(serverName)) {
             throw new TrojanRejectedException(Reason.NO_SERVER_NAME);
         }
-        return new TrojanNode(password, host, port, serverName, cleanName(name == null ? "" : name));
+        return requireSavable(new TrojanNode(password, host, port, serverName, cleanName(name)));
     }
 
     @Override
@@ -140,7 +138,7 @@ public final class TrojanNode extends Node {
 
     @Override
     public Node withName(String newName) {
-        return new TrojanNode(password, host, port, serverName, cleanName(newName));
+        return requireSavable(new TrojanNode(password, host, port, serverName, cleanName(newName)));
     }
 
     private static boolean usesOtherTransport(Map<String, String> q) {

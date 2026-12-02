@@ -5,6 +5,8 @@ import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.requireLinkLength;
+import static com.bridge.filt3r.core.nodes.NodeText.requireSavable;
 import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
@@ -30,8 +32,6 @@ import com.bridge.filt3r.core.vless.VlessRejectedException.Reason;
  * print this object's fields.
  */
 public final class VlessNode extends Node {
-
-    private static final int MAX_LINK = 2048;
 
     /** The user id in lower case, canonical 8-4-4-4-12 form. */
     public final String uuid;
@@ -71,9 +71,7 @@ public final class VlessNode extends Node {
      */
     public static VlessNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > MAX_LINK) {
-            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
-        }
+        requireLinkLength(s);
         if (!s.regionMatches(true, 0, "vless://", 0, 8)) {
             throw new MalformedLinkException(MalformedLinkException.Reason.NOT_A_LINK);
         }
@@ -159,8 +157,8 @@ public final class VlessNode extends Node {
         }
         boolean ignoredFingerprint = !query.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(query.getOrDefault("alpn", ""));
-        return new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
-                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+        return requireSavable(new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
+                cleanName(name), ignoredFingerprint, ignoredAlpn));
     }
 
     @Override
@@ -191,8 +189,8 @@ public final class VlessNode extends Node {
 
     @Override
     public Node withName(String newName) {
-        return new VlessNode(uuid, host, port, serverName, webSocket, wsHost, wsPath, cleanName(newName),
-                ignoredFingerprint, ignoredAlpn);
+        return requireSavable(new VlessNode(uuid, host, port, serverName, webSocket, wsHost, wsPath, cleanName(newName),
+                ignoredFingerprint, ignoredAlpn));
     }
 
     /** The network of a link ("type") or of a Clash proxy ("network"); empty means tcp. */

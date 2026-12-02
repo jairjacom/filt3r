@@ -136,7 +136,7 @@ class VlessNodeTest {
 
     @Test
     void anOversizedLinkIsRefusedAndDisplayTextIsCleaned() {
-        assertThrows(IllegalArgumentException.class, () -> VlessNode.parse(BASE + "#" + "a".repeat(3000)));
+        assertThrows(IllegalArgumentException.class, () -> VlessNode.parse(BASE + "#" + "a".repeat(NodeUri.MAX_LINK)));
 
         VlessNode n = VlessNode.parse(BASE + "#%E2%80%AEevil%0Aname" + "x".repeat(200));
 

@@ -145,6 +145,9 @@ public final class NodeText {
 
     /** Display text comes from outside: drop control and bidi/format characters and cap the length. */
     public static String cleanName(String text) {
+        if (text == null) {
+            return "";
+        }
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length();) {
             int c = text.codePointAt(i);
@@ -158,5 +161,25 @@ public final class NodeText {
             out.appendCodePoint(c);
         }
         return out.toString();
+    }
+
+    /**
+     * Returns the node if its saved link fits {@link NodeUri#MAX_LINK}. A longer one could be accepted from a link
+     * and then never read back from the node list or a backup, so it is refused up front.
+     *
+     * @throws MalformedLinkException TOO_LONG
+     */
+    public static <T extends Node> T requireSavable(T node) {
+        if (node.toUri().length() > NodeUri.MAX_LINK) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
+        }
+        return node;
+    }
+
+    /** @throws MalformedLinkException TOO_LONG if the text is longer than {@link NodeUri#MAX_LINK} */
+    public static void requireLinkLength(String link) {
+        if (link.length() > NodeUri.MAX_LINK) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
+        }
     }
 }

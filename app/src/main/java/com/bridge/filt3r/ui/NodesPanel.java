@@ -878,7 +878,12 @@ public class NodesPanel extends LinearLayout {
         android.content.ClipboardManager cm = (android.content.ClipboardManager)
                 context.getSystemService(Context.CLIPBOARD_SERVICE);
         android.content.ClipData clip = cm.getPrimaryClip();
-        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(context);
+        // getText() never opens a URI the other app put on the clipboard.
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+        if (text != null && text.length() > 2 * com.bridge.filt3r.core.nodes.NodeUri.MAX_LINK) {
+            Messages.show(this, context.getString(R.string.nodes_add_bad_too_long)); // never copy a huge text
+            return;
+        }
         String link = text == null ? "" : text.toString().trim();
         if (!LinkImport.isNodeLink(link)) {
             Messages.show(this, context.getString(R.string.nodes_add_clipboard_empty));
