@@ -104,6 +104,11 @@ final class Settings {
         return out;
     }
 
+    /** The slot's address right now, "" if it has none. */
+    String subscriptionUrl(int slot) {
+        return prefs.getString("sub_url_" + slot, "").trim();
+    }
+
     /** The subscriptions that supply nodes: those with a URL that are switched on. */
     List<Subscription> activeSubscriptions() {
         List<Subscription> out = new ArrayList<>();

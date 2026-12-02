@@ -34,11 +34,15 @@ final class NodeStore {
     private final File dir;
     private final List<Settings.Subscription> subscriptions;
     private final java.util.Set<String> hidden;
+    private final java.util.function.IntFunction<String> currentUrl;
 
-    NodeStore(File filesDir, List<Settings.Subscription> subscriptions, java.util.Set<String> hidden) {
+    /** @param currentUrl the slot's address in the settings right now, "" if it has none (a download is checked against it before it is saved) */
+    NodeStore(File filesDir, List<Settings.Subscription> subscriptions, java.util.Set<String> hidden,
+            java.util.function.IntFunction<String> currentUrl) {
         this.dir = filesDir;
         this.subscriptions = subscriptions;
         this.hidden = hidden;
+        this.currentUrl = currentUrl;
     }
 
     boolean hasSubscriptions() {
@@ -102,18 +106,41 @@ final class NodeStore {
         return sourceKinds;
     }
 
-    /** When the slot's cache was last downloaded (wall-clock ms), or 0 if it has none. */
-    static long updatedAt(File filesDir, int slot) {
-        File f = new File(filesDir, "nodes_" + slot + ".txt");
-        return f.isFile() ? f.lastModified() : 0;
+    /** When the slot's cache was last downloaded (wall-clock ms), or 0 if it has none or it belongs to another address. */
+    static long updatedAt(File filesDir, Settings.Subscription s) {
+        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
+        if (!f.isFile()) {
+            return 0;
+        }
+        try (java.io.BufferedReader in = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
+            return (URL_MARK + s.url).equals(in.readLine()) ? f.lastModified() : 0;
+        } catch (IOException e) {
+            return 0;
+        }
     }
 
-    private static final java.util.Map<Integer, String> ERRORS = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<Integer, ImportSkips> SKIPS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** What the last download of a slot left behind, and the address it was for. */
+    private static final class Attempt {
+        final String url;
+        final String error;     // null if the download worked
+        final ImportSkips skips; // null if none was read
 
-    /** Why the slot's last download failed (a short text without addresses), or null if it did not fail. */
-    static String lastError(int slot) {
-        return ERRORS.get(slot);
+        Attempt(String url, String error, ImportSkips skips) {
+            this.url = url;
+            this.error = error;
+            this.skips = skips;
+        }
+    }
+
+    private static final java.util.Map<Integer, Attempt> ATTEMPTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Guards a slot's cache file and {@link #ATTEMPTS} against a change of the slot's address (see {@link #forgetSlot}). */
+    private static final Object SLOT_LOCK = new Object();
+
+    /** Why the subscription's last download failed (a short text without addresses), or null if it did not fail or was for another address. */
+    static String lastError(Settings.Subscription s) {
+        Attempt a = ATTEMPTS.get(s.slot);
+        return a != null && a.url.equals(s.url) ? a.error : null;
     }
 
     /**
@@ -121,9 +148,9 @@ final class NodeStore {
      * The latest attempt of this run wins, even a failed one; else the counts saved with the cache.
      */
     static ImportSkips lastSkips(File filesDir, Settings.Subscription s) {
-        ImportSkips latest = SKIPS.get(s.slot);
-        if (latest != null) {
-            return latest;
+        Attempt latest = ATTEMPTS.get(s.slot);
+        if (latest != null && latest.url.equals(s.url) && latest.skips != null) {
+            return latest.skips;
         }
         File f = new File(filesDir, "nodes_" + s.slot + ".txt");
         if (!f.isFile()) {
@@ -141,10 +168,17 @@ final class NodeStore {
         return null;
     }
 
-    /** Forgets a failure, for a slot whose address changed. */
-    static void clearError(int slot) {
-        ERRORS.remove(slot);
-        SKIPS.remove(slot);
+    /**
+     * For a slot whose address was just changed or cleared in the settings: deletes the old cache (it holds the
+     * old URL, often a token, and every node password) and forgets the outcome. Call it after the settings are
+     * saved: a download still running for the old address then finds the address changed and drops its result.
+     */
+    static void forgetSlot(File filesDir, int slot) {
+        synchronized (SLOT_LOCK) {
+            new File(filesDir, "nodes_" + slot + ".txt").delete();
+            new File(filesDir, "nodes_" + slot + ".tmp").delete();
+            ATTEMPTS.remove(slot);
+        }
     }
 
     private static String shorten(Exception e) {
@@ -153,15 +187,19 @@ final class NodeStore {
         return text.length() > 80 ? text.substring(0, 80) + "..." : text;
     }
 
-    /** How many nodes the slot's cache holds (0 if it has none). */
-    static int cachedCount(File filesDir, int slot) {
-        File f = new File(filesDir, "nodes_" + slot + ".txt");
+    /** How many nodes the slot's cache holds (0 if it has none or it belongs to another address). */
+    static int cachedCount(File filesDir, Settings.Subscription s) {
+        File f = new File(filesDir, "nodes_" + s.slot + ".txt");
         if (!f.isFile()) {
             return 0;
         }
         int count = 0;
         try {
-            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+            List<String> lines = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+            if (lines.isEmpty() || !lines.get(0).equals(URL_MARK + s.url)) {
+                return 0;
+            }
+            for (String line : lines) {
                 if (!line.trim().isEmpty() && !line.startsWith("#")) {
                     count++;
                 }
@@ -223,7 +261,7 @@ final class NodeStore {
         int attempted = 0;
         int ok = 0;
         for (Settings.Subscription s : subscriptions) {
-            if (!cachedLines(s).isEmpty() || (!retryFailed && ERRORS.containsKey(s.slot))) {
+            if (!cachedLines(s).isEmpty() || (!retryFailed && lastError(s) != null)) {
                 continue;
             }
             attempted++;
@@ -247,19 +285,45 @@ final class NodeStore {
      * @throws IOException if the download, the parsing or the name lookup failed, or no usable node came back
      */
     synchronized void updateOne(Settings.Subscription s, HttpsFetcher fetcher, NameResolver names) throws IOException {
+        ImportSkips skips = null;
         try {
             SubscriptionParser.Result parsed = SubscriptionParser.parse(fetcher.get(s.url));
-            SKIPS.put(s.slot, parsed.skips);
+            skips = parsed.skips;
             List<Node> resolved = HostNameResolver.resolve(parsed.nodes, names);
             if (resolved.isEmpty()) {
                 throw new IOException("subscription held no usable node");
             }
-            save(s, resolved, parsed.skips);
-            ERRORS.remove(s.slot);
+            synchronized (SLOT_LOCK) {
+                // The address may have been changed or cleared while the download ran: its nodes (and the
+                // token in its URL) must not come back.
+                if (!isCurrent(s)) {
+                    throw new IOException("subscription address changed during the download");
+                }
+                save(s, resolved, skips);
+                record(s, null, skips);
+            }
         } catch (IOException | IllegalArgumentException e) {
-            ERRORS.put(s.slot, shorten(e));
+            synchronized (SLOT_LOCK) {
+                if (isCurrent(s)) {
+                    record(s, shorten(e), skips);
+                }
+            }
             throw e instanceof IOException ? (IOException) e : new IOException(e.getMessage());
         }
+    }
+
+    /** Lock {@link #SLOT_LOCK} held. True if the slot still has the address {@code s} was downloaded for. */
+    private boolean isCurrent(Settings.Subscription s) {
+        return s.url.equals(currentUrl.apply(s.slot));
+    }
+
+    /** Lock {@link #SLOT_LOCK} held. Remembers the outcome of a download; skips of an earlier attempt for the same address stay if this one has none. */
+    private static void record(Settings.Subscription s, String error, ImportSkips skips) {
+        Attempt before = ATTEMPTS.get(s.slot);
+        if (skips == null && before != null && before.url.equals(s.url)) {
+            skips = before.skips;
+        }
+        ATTEMPTS.put(s.slot, new Attempt(s.url, error, skips));
     }
 
     /** True if this store holds a subscription with the same slot and address. */
@@ -275,7 +339,7 @@ final class NodeStore {
     /** True if the last download of any of this store's subscriptions failed. */
     boolean anyFailed() {
         for (Settings.Subscription m : subscriptions) {
-            if (ERRORS.containsKey(m.slot)) {
+            if (lastError(m) != null) {
                 return true;
             }
         }

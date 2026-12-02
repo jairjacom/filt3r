@@ -12,12 +12,14 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * A WebSocket client (RFC 6455) over an already connected stream, used as a byte pipe: bytes written
  * leave as masked binary frames, data frames received are handed out as one stream. Control frames are
  * handled here (ping is answered with pong, close ends the stream). No extensions, no sub-protocols, no
- * text conversion. Reading and writing may run on different threads; writes are serialised.
+ * text conversion. Reading and writing may run on different threads; writes are serialised, and a pong or close
+ * reply that finds a write in progress is dropped, so the reader never waits behind a stuck writer.
  */
 public final class WebSocketConnection {
 
@@ -36,7 +38,7 @@ public final class WebSocketConnection {
 
     private final InputStream source;
     private final OutputStream sink;
-    private final Object writeLock = new Object();
+    private final ReentrantLock writeLock = new ReentrantLock();
     private final AtomicBoolean closeSent = new AtomicBoolean();
     private final Reader reader = new Reader();
     private final Writer writer = new Writer();
@@ -131,12 +133,24 @@ public final class WebSocketConnection {
 
     /** Sends a close frame (status 1000) once. The stream stays open: the server's answer still arrives. */
     void sendClose() throws IOException {
+        sendClose(false);
+    }
+
+    private void sendClose(boolean dropIfBusy) throws IOException {
         if (closeSent.compareAndSet(false, true)) {
-            writeFrame(OP_CLOSE, new byte[] {0x03, (byte) 0xE8}, 0, 2);
+            writeFrame(OP_CLOSE, new byte[] {0x03, (byte) 0xE8}, 0, 2, dropIfBusy);
         }
     }
 
     private void writeFrame(int opcode, byte[] data, int off, int len) throws IOException {
+        writeFrame(opcode, data, off, len, false);
+    }
+
+    /**
+     * @param dropIfBusy for a reply (pong, close echo) sent from the reading thread: another thread is writing, so the
+     *                   reply is dropped instead of making the reader wait behind a peer that stopped reading
+     */
+    private void writeFrame(int opcode, byte[] data, int off, int len, boolean dropIfBusy) throws IOException {
         byte[] mask = new byte[4];
         RANDOM.nextBytes(mask);
         int lengthBytes = len < 126 ? 0 : 2; // a frame never exceeds WRITE_CHUNK, so the 8-byte form is not needed
@@ -155,12 +169,21 @@ public final class WebSocketConnection {
         for (int i = 0; i < len; i++) {
             frame[p + i] = (byte) (data[off + i] ^ mask[i & 3]);
         }
-        synchronized (writeLock) {
+        if (dropIfBusy) {
+            if (!writeLock.tryLock()) {
+                return;
+            }
+        } else {
+            writeLock.lock();
+        }
+        try {
             if (opcode == OP_BINARY && closeSent.get()) {
                 throw new IOException("websocket: closed"); // checked under the lock, so no data frame follows our Close
             }
             sink.write(frame);
             sink.flush();
+        } finally {
+            writeLock.unlock();
         }
     }
 
@@ -180,8 +203,11 @@ public final class WebSocketConnection {
 
         @Override
         public void flush() throws IOException {
-            synchronized (writeLock) {
+            writeLock.lock();
+            try {
                 sink.flush();
+            } finally {
+                writeLock.unlock();
             }
         }
     }
@@ -280,14 +306,14 @@ public final class WebSocketConnection {
                     }
                     if (opcode == OP_CLOSE) {
                         try {
-                            sendClose(); // echo; the other side may already be gone
+                            sendClose(true); // echo; the other side may already be gone
                         } catch (IOException ignored) {
                             // closing anyway
                         }
                         return false;
                     }
                     if (opcode == OP_PING) {
-                        writeFrame(OP_PONG, payload, 0, payload.length);
+                        writeFrame(OP_PONG, payload, 0, payload.length, true);
                     }
                     continue; // pong or ping handled
                 }

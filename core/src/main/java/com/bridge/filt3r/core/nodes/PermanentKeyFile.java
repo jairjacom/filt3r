@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Saves which nodes are blacklisted for good (a failed certificate check) so a reconnect does not test
+ * Saves which nodes are blacklisted after a failed certificate check so a reconnect does not test
  * them again: one {@code host:port} per line, no passwords. A subscription update deletes it.
  */
 public final class PermanentKeyFile {
