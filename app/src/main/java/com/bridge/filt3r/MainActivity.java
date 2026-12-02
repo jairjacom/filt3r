@@ -26,6 +26,8 @@ import android.widget.EditText;
 
 import androidx.dynamicanimation.animation.DynamicAnimation;
 
+import com.bridge.filt3r.core.backup.BackupChanges;
+import com.bridge.filt3r.core.util.AppId;
 import com.bridge.filt3r.core.backup.BackupFormat;
 import com.bridge.filt3r.core.filter.FilterCatalog;
 import com.bridge.filt3r.core.nodes.NodeInfo;
@@ -97,6 +99,10 @@ public class MainActivity extends Activity
     static final String ACTION_OPEN_NODES = "com.bridge.filt3r.action.OPEN_NODES";
     static final String ACTION_OPEN_LOG = "com.bridge.filt3r.action.OPEN_LOG";
     private static final String KEY_SECTION = "section";
+    private static final String KEY_EXPORT_SECRETS = "export_secrets";
+    private static final String KEY_EXPORT_BLOCKED = "export_blocked";
+    private static final String KEY_EXPORT_ALLOWED = "export_allowed";
+    private static final String KEY_EXPORT_CONNECTIONS = "export_connections";
     private static final String KEY_SETTINGS_PAGE = "settings_page";
     private static final int SECTION_COUNT = 5;
     private static final int SLIDE_MS = 300;
@@ -108,7 +114,6 @@ public class MainActivity extends Activity
     private StatusView status;
     private FloatingToolbar toolbar;
     private DockedToolbar dock;
-    private boolean restartPending;
     private BlurBehind blurStrip;
     private boolean docked;
     private int section;
@@ -289,6 +294,12 @@ public class MainActivity extends Activity
         });
         setContentView(root);
         if (savedInstanceState != null) {
+            // The file picker is another activity: this one may be rebuilt while it is open, and the answer
+            // must still write what the user chose.
+            backupSecrets = savedInstanceState.getBoolean(KEY_EXPORT_SECRETS, backupSecrets);
+            exportBlocked = savedInstanceState.getBoolean(KEY_EXPORT_BLOCKED, exportBlocked);
+            exportAllowed = savedInstanceState.getBoolean(KEY_EXPORT_ALLOWED, exportAllowed);
+            exportConnections = savedInstanceState.getBoolean(KEY_EXPORT_CONNECTIONS, exportConnections);
             if (docked) {
                 showSection(savedInstanceState.getInt(KEY_SECTION), 0);
             } else if (savedInstanceState.getInt(KEY_SECTION) > 0) {
@@ -384,6 +395,10 @@ public class MainActivity extends Activity
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        outState.putBoolean(KEY_EXPORT_SECRETS, backupSecrets);
+        outState.putBoolean(KEY_EXPORT_BLOCKED, exportBlocked);
+        outState.putBoolean(KEY_EXPORT_ALLOWED, exportAllowed);
+        outState.putBoolean(KEY_EXPORT_CONNECTIONS, exportConnections);
         if (docked) {
             outState.putInt(KEY_SECTION, section);
         } else {
@@ -464,9 +479,7 @@ public class MainActivity extends Activity
     public void onTunnelState(TunnelState.State state) {
         status.setState(StatusView.State.valueOf(state.name()));
         status.setPausedUntil(TunnelState.pausedUntil());
-        if (state != TunnelState.State.RUNNING && state != TunnelState.State.STARTING) {
-            setRestartPending(false); // a fresh start applies every change
-        }
+        showRestartDot(); // TunnelState cleared the flag itself when the tunnel stopped or restarted
         if (state == TunnelState.State.FAILED && Filt3rVpnService.takeResolverFailure()) {
             Messages.show(frame, getString(R.string.main_resolver_unreachable), getString(R.string.main_retry), this::connect);
         }
@@ -671,14 +684,18 @@ public class MainActivity extends Activity
 
     @Override
     public boolean restartPending() {
-        return restartPending;
+        return TunnelState.restartPending();
     }
 
     @Override
     public void setRestartPending(boolean pending) {
-        restartPending = pending;
+        TunnelState.setRestartPending(pending);
+        showRestartDot();
+    }
+
+    private void showRestartDot() {
         if (dock != null) {
-            dock.setDot(4, pending, getString(R.string.main_dot_restart_waiting));
+            dock.setDot(4, TunnelState.restartPending(), getString(R.string.main_dot_restart_waiting));
         }
     }
 
@@ -815,11 +832,12 @@ public class MainActivity extends Activity
             }
             BackupFormat.Backup checked = backup;
             String shownError = error;
+            String details = checked == null ? "" : restoreDetails(checked); // app labels: not on the main thread
             runOnUiThread(() -> {
                 if (shownError != null) {
                     Messages.show(frame, shownError);
                 } else {
-                    confirmRestore(checked);
+                    confirmRestore(checked, details);
                 }
             });
         }, "import-settings");
@@ -827,10 +845,12 @@ public class MainActivity extends Activity
         t.start();
     }
 
-    private void confirmRestore(BackupFormat.Backup backup) {
+    private void confirmRestore(BackupFormat.Backup backup, String details) {
         String extras = (backup.hasSecrets() ? getString(R.string.main_backup_confirm_secrets,
                 backup.subscriptions.size(), backup.manualNodes.size()) : "")
-                + (backup.appRules != null ? getString(R.string.main_backup_confirm_app_rules, backup.appRules.size()) : "");
+                + (backup.appRules != null ? getString(R.string.main_backup_confirm_app_rules, backup.appRules.size()) : "")
+                + (backup.answers.isEmpty() ? "" : getString(R.string.main_backup_confirm_answers, backup.answers.size()))
+                + details;
         String message = backup.exemptApps != null
                 ? getString(R.string.main_backup_confirm_message, backup.settings.size(),
                         backup.exemptApps.size(), backup.rules.size(), extras)
@@ -838,6 +858,71 @@ public class MainActivity extends Activity
                         backup.rules.size(), extras);
         Dialogs.confirm(this, getString(R.string.main_backup_confirm_title), message,
                 getString(R.string.main_backup_confirm_action), () -> applyBackup(backup));
+    }
+
+    /** What the file changes that matters for safety, in plain words; each part starts with a blank line. Nothing is cut: a long list scrolls. */
+    private String restoreDetails(BackupFormat.Backup backup) {
+        Set<String> onNow = new HashSet<>();
+        if (settings.ipBlockEnabled()) {
+            onNow.add(BackupChanges.IP_BLOCK);
+        }
+        if (settings.fragmentHello()) {
+            onNow.add(BackupChanges.FRAGMENT_HELLO);
+        }
+        Set<String> lists = settings.enabledFilterLists();
+        if (lists == null || !lists.isEmpty()) { // null: the defaults in dnsfilter.conf are on
+            onNow.add(BackupChanges.ENABLED_LISTS);
+        }
+        BackupChanges c = BackupChanges.of(backup, onNow);
+        StringBuilder out = new StringBuilder();
+        if (c.setsFailureMode) {
+            out.append(getString(c.failsOpen ? R.string.main_backup_detail_fail_open
+                    : R.string.main_backup_detail_fail_closed));
+        }
+        if (c.resolverStamp != null) {
+            boolean checked = c.resolverStamp.equals(Settings.DEFAULT_RESOLVER_STAMP);
+            for (ResolverStore.Info r : new ResolverStore(getFilesDir()).load()) {
+                checked |= c.resolverStamp.equals(r.stamp);
+            }
+            // The name is the file's own text: clean it like an app label before it reaches a safety dialog.
+            out.append(getString(checked ? R.string.main_backup_detail_resolver_listed
+                    : R.string.main_backup_detail_resolver_unlisted,
+                    AppId.cleanLabel(c.resolverName, "?"), c.resolverHost != null ? c.resolverHost : "?"));
+        }
+        if (!c.answers.isEmpty()) {
+            List<String> pairs = new ArrayList<>();
+            for (BackupFormat.Answer a : c.answers) {
+                pairs.add(getString(R.string.main_backup_detail_answer, a.host, a.ip));
+            }
+            out.append(getString(R.string.main_backup_detail_answers, String.join(", ", pairs)));
+        }
+        if (c.exemptApps != null && !c.exemptApps.isEmpty()) {
+            PackageManager pm = getPackageManager();
+            List<String> names = new ArrayList<>();
+            for (String pkg : c.exemptApps) {
+                try {
+                    String label = AppId.cleanLabel(
+                            String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))), pkg);
+                    names.add(getString(R.string.main_backup_detail_app, label, pkg));
+                } catch (PackageManager.NameNotFoundException e) {
+                    names.add(pkg); // not installed here
+                }
+            }
+            out.append(getString(R.string.main_backup_detail_exempt, String.join(", ", names)));
+        }
+        if (!c.filterHosts.isEmpty()) {
+            out.append(getString(R.string.main_backup_detail_filter_hosts, String.join(", ", c.filterHosts)));
+        }
+        if (!c.turnedOff.isEmpty()) {
+            List<String> off = new ArrayList<>();
+            for (String key : c.turnedOff) {
+                off.add(getString(BackupChanges.IP_BLOCK.equals(key) ? R.string.main_backup_off_ip_block
+                        : BackupChanges.FRAGMENT_HELLO.equals(key) ? R.string.main_backup_off_fragment
+                        : R.string.main_backup_off_lists));
+            }
+            out.append(getString(R.string.main_backup_detail_off, String.join(", ", off)));
+        }
+        return out.toString();
     }
 
     /** Applies the confirmed backup off the main thread (every rule rewrites the rules file). */
@@ -1416,6 +1501,11 @@ public class MainActivity extends Activity
     @Override
     public String automationKey() {
         return IntentGuard.automationKey(this);
+    }
+
+    @Override
+    public void resetAutomationKey() {
+        IntentGuard.resetAutomationKey(this);
     }
 
     @Override

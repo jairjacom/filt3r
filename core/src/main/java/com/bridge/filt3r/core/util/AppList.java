@@ -89,12 +89,17 @@ public final class AppList {
 
     /** True when any package of the app's user ID is on the Exempt list. */
     public static boolean isExempt(App a, Set<String> exempt) {
-        for (String key : a.group) {
+        return isExempt(a.pkg, a.group, exempt);
+    }
+
+    /** Same as {@link #isExempt(App, Set)} for a caller that holds the package and its user ID group separately. */
+    public static boolean isExempt(String pkg, Set<String> group, Set<String> exempt) {
+        for (String key : group) {
             if (exempt.contains(key)) {
                 return true;
             }
         }
-        return exempt.contains(a.pkg);
+        return exempt.contains(pkg);
     }
 
     /**

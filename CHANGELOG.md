@@ -33,6 +33,13 @@
 - Other apps on the phone can no longer flood filt3r's local connection port to exhaust it: connections that do not log in at once are closed after 3 seconds, and only 64 may wait at a time.
 - Node links are now checked the same way for every node type: names are cleaned and cut to 100 characters, and a link that would be more than 4,096 characters long when saved is refused as too long (Trojan and VLESS links used to stop at 2,048). A list is read up to its first 10,000 entries.
 - The + button in the node list now reads only plain text from the clipboard.
+- Restoring a settings backup now lists what matters for safety before you confirm: whether it makes filt3r connect directly when no node works (which shows your real IP), the address the DNS resolver in the file really points to and whether it is on the signed resolver list, the custom DNS answers by name (with their count), the exempt apps by name, the addresses filter lists are downloaded from, and any protection the file turns off (IP blocking, TLS hello splitting, all built-in filter lists).
+- The Quick Settings tile now asks you to unlock the phone before it stops the VPN while the phone is locked, like the notification's Stop.
+- The Automation key is copied to the clipboard marked as sensitive, so keyboards and clipboard previews do not show it. Settings > Connection has a new "Reset key": it makes a new key and the old one stops working at once.
+- Fixed a shared link not being found when the text before it changed length in lower case (for example a Turkish capital dotted I): the link was cut in the wrong place.
+- The "Restart to apply" banner and the dot on the dock now survive turning the phone, changing the theme or colour and restoring a backup, and clear when the VPN stops or restarts.
+- Saving the DNS or connection log (or a settings backup) after turning the phone while the file picker is open now saves what you chose, not the defaults.
+- Exempt apps screen: an app that shares its user ID with an Exempt app now shows as Exempt and shows "Changes together with", making one Exempt asks first, and switching it off takes the whole group off the list.
 
 ## v0.0.14
 

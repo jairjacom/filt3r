@@ -108,6 +108,7 @@
     <string name="firewall_exempt_message">This app is Exempt: it skips filt3r, with its real IP and real DNS, until you tick a box for it. With a box ticked it goes through filt3r only so that rule can stop it; its traffic still goes out directly and its DNS is not filtered. Untick every box to take it out again. Change the Exempt list in Exempt apps.</string>
     <string name="firewall_exempt_notice">This app is Exempt. Ticking a box makes filt3r reconnect the VPN, which takes a few seconds, drops every connection and ends a pause, and puts the app inside the VPN so the rule can reach it. Its traffic still goes out directly with real DNS, but calls, video calls and other fast traffic (non-DNS UDP) stop working while a box is ticked. Untick every box to restore that.</string>
     <string name="firewall_exempt_all_title">Include Exempt apps?</string>
+    <string name="exempt_apps_shared_message">This app shares its user ID with %1$s. Android treats them as one app, so making it Exempt takes all of them out of the tunnel, and turning it off puts them all back.</string>
     <string name="firewall_exempt_all_message">Some apps in this tab are Exempt. Ticking the box for them makes filt3r reconnect the VPN once, which takes a few seconds, drops every connection and ends a pause, and puts them inside the VPN so the rule can reach them. Their traffic still goes out directly with real DNS, but calls, video calls and other fast traffic (non-DNS UDP) stop working for them while a box is ticked. Switch it off again to restore that.</string>
     <string name="firewall_system_warning">Blocking a system app can break calls, messages, notifications or Google services. Block it only if you know what it does.</string>
     <string name="firewall_system_continue">Continue</string>
@@ -299,6 +300,11 @@
     <string name="settings_connection_automation_summary">Lets apps such as Tasker or MacroDroid connect and disconnect filt3r. Off: they are ignored. Not included in settings backups.</string>
     <string name="settings_connection_automation_key">Automation key</string>
     <string name="settings_connection_automation_key_summary">Tap to copy. In Tasker use Send Intent: Action com.bridge.filt3r.action.AUTOMATION_CONNECT or com.bridge.filt3r.action.AUTOMATION_DISCONNECT, Extra com.bridge.filt3r.extra.KEY:(the key), Package com.bridge.filt3r, Class com.bridge.filt3r.MainActivity, Target Activity. Anyone who has the key can switch filt3r on or off, so share it with no one.</string>
+    <string name="settings_connection_automation_key_reset">Reset key</string>
+    <string name="settings_connection_automation_key_reset_summary">Makes a new key. Automations that use the old one stop working at once.</string>
+    <string name="settings_connection_automation_key_reset_message">A new key replaces the current one. Any Tasker task or other automation that has the old key stops working until you give it the new key.</string>
+    <string name="settings_connection_automation_key_reset_action">Reset</string>
+    <string name="settings_connection_automation_key_reset_done">New key made. Copy it from Automation key.</string>
     <plurals name="overrides_summary_rules">
         <item quantity="one">%1$d rule</item>
         <item quantity="other">%1$d rules</item>

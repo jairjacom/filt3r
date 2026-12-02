@@ -18,6 +18,8 @@ final class TunnelState {
     private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile State state = State.STOPPED;
     private static volatile long pausedUntil;
+    /** A saved setting that only a new start applies is waiting. Outside the Activity so it survives rotation and recreate(). */
+    private static volatile boolean restartPending;
 
     private TunnelState() {}
 
@@ -29,6 +31,7 @@ final class TunnelState {
         state = next;
         if (next != State.RUNNING) {
             pausedUntil = 0; // a pause belongs to one running tunnel
+            restartPending = false; // a fresh start reads every setting again
         }
         notifyListeners(next);
     }
@@ -37,6 +40,14 @@ final class TunnelState {
     static long pausedUntil() {
         long until = pausedUntil;
         return until > System.currentTimeMillis() ? until : 0;
+    }
+
+    static boolean restartPending() {
+        return restartPending;
+    }
+
+    static void setRestartPending(boolean pending) {
+        restartPending = pending;
     }
 
     /** Records the pause and tells the listeners, so the screen, tile and widget refresh. */
