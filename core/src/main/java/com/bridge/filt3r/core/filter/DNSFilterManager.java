@@ -1237,7 +1237,7 @@ public class DNSFilterManager extends ConfigurationAccess  {
 		mappings.addPattern((addressBytes.length == 4 ? ">4" : ">6") + host, addressBytes);
 	}
 
-	private static void publishCustomMappings(PatternSequence fresh) {
+	static void publishCustomMappings(PatternSequence fresh) {
 		customIPMappings = fresh;
 		DNSResolver.setCustomMappings(fresh);
 	}
@@ -1473,7 +1473,6 @@ public class DNSFilterManager extends ConfigurationAccess  {
 		hostFilter = null;
 
 		if (customIPMappings != null) {
-			customIPMappings.clear();
 			customIPMappings = null;
 			DNSResolver.initLocalResolver(null, false, 0);
 		}

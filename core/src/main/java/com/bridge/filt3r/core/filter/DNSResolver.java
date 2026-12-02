@@ -75,6 +75,12 @@ public class DNSResolver {
 		customIPMappings = customMappings;
 	}
 
+	/** The custom answer for a key such as ">4example.com" (">6" for IPv6), or null. */
+	static byte[] customAnswer(String key) {
+		PatternSequence mappings = customIPMappings; // read once: the set may be swapped meanwhile
+		return mappings == null ? null : (byte[]) mappings.match(key);
+	}
+
 	/** When off, AAAA queries get an empty answer so apps use IPv4 only. */
 	public void setAllowIPv6(boolean allow) {
 		this.allowIPv6 = allow;
@@ -186,9 +192,7 @@ public class DNSResolver {
 			filterIP = DNSResponsePatcher.ipv6_blocked;
 		}
 
-		PatternSequence mappings = customIPMappings; // read once: the set may be swapped meanwhile
-		if (mappings != null)
-			ip = (byte[]) mappings.match(prfx+host.toLowerCase());
+		ip = customAnswer(prfx+host.toLowerCase());
 		if (ip == null && DNSResponsePatcher.filter(host, false)) {
 			DNSResponsePatcher.logNstats(true, host);
 			ip = filterIP;

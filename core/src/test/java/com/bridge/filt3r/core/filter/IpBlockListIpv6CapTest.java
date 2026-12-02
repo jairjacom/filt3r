@@ -15,7 +15,8 @@ class IpBlockListIpv6CapTest {
     private static IpBlockList parse(int ipv6Lines) throws IOException {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < ipv6Lines; i++) {
-            text.append("2001:db8::").append(Integer.toHexString(i)).append('\n');
+            text.append("2001:db8::").append(Integer.toHexString(i >> 16)).append(':')
+                    .append(Integer.toHexString(i & 0xffff)).append('\n');
         }
         return IpBlockList.parse(new ByteArrayInputStream(text.toString().getBytes(StandardCharsets.US_ASCII)));
     }
@@ -27,7 +28,7 @@ class IpBlockListIpv6CapTest {
 
     @Test
     void tooManySingleIpv6AddressesAreRefusedLikeAnyOtherOversizedList() {
-        IOException e = assertThrows(IOException.class, () -> parse(200_000));
+        IOException e = assertThrows(IOException.class, () -> parse(400_000)); // about 7 MB, near the 8 MB size cap
         assertEquals("IP list has too many entries", e.getMessage());
     }
 }
