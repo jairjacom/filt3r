@@ -33,7 +33,14 @@ public class Filt3rTileService extends TileService implements TunnelState.Listen
         super.onClick();
         TunnelState.State state = TunnelState.get();
         if (state == TunnelState.State.RUNNING || state == TunnelState.State.STARTING) {
-            startService(new Intent(this, Filt3rVpnService.class).setAction(Filt3rVpnService.ACTION_STOP));
+            // Same care as the notification's Stop: on a locked phone, ask for the unlock first.
+            Runnable stop = () -> startService(
+                    new Intent(this, Filt3rVpnService.class).setAction(Filt3rVpnService.ACTION_STOP));
+            if (isLocked()) {
+                unlockAndRun(stop);
+            } else {
+                stop.run();
+            }
         } else if (VpnService.prepare(this) == null) {
             try {
                 startForegroundService(new Intent(this, Filt3rVpnService.class));

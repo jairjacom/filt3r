@@ -61,6 +61,11 @@ tap. The optional node history stays on the phone, is off by default and can be 
 The app reads the clipboard only when you tap + on the Nodes screen. A settings backup is a plain file you
 save yourself; it holds subscription addresses and added nodes only if you tick the box that says so.
 
+The UDP relay that hev uses to hand DNS questions to filt3r's local bridge is open to any app on the phone that
+finds its port, so another app could send DNS questions through it. hev can wrap UDP inside the logged-in TCP
+connection instead, but that mode uses a hev-only SOCKS command (FWD UDP) that the bridge does not speak, so
+it is not a setting change; this limit is known and accepted for now.
+
 ## Install and updates
 
 Download the APK from the [Releases](https://github.com/jairjacom/filt3r/releases) page. filt3r has no

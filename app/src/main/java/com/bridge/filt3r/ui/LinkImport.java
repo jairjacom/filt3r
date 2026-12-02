@@ -12,6 +12,7 @@ import com.bridge.filt3r.core.shadowsocks.ShadowsocksNode;
 import com.bridge.filt3r.core.trojan.TrojanNode;
 import com.bridge.filt3r.core.vless.VlessNode;
 import com.bridge.filt3r.core.vmess.VmessNode;
+import com.bridge.filt3r.core.util.SharedLinks;
 import com.bridge.filt3r.core.util.IpLiteral;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -26,60 +27,13 @@ public final class LinkImport {
     }
 
     /**
-     * The first ss:// link in the text, else the first trojan:// one, else the first vless:// one, else the first vmess:// one, else the first https:// one, else
-     * null. A node link wins because a chat post often has a channel link before it. Quotes, brackets and
-     * sentence punctuation around the link are cut off.
-     */
-    static String firstLink(CharSequence text) {
-        if (text == null) {
-            return null;
-        }
-        String s = text.toString();
-        String link = linkAfter(s, "ss://");
-        if (link == null) {
-            link = linkAfter(s, "trojan://");
-        }
-        if (link == null) {
-            link = linkAfter(s, "vless://");
-        }
-        if (link == null) {
-            link = linkAfter(s, "vmess://");
-        }
-        return link != null ? link : linkAfter(s, "https://");
-    }
-
-    private static String linkAfter(String text, String scheme) {
-        String lower = text.toLowerCase(java.util.Locale.ROOT);
-        int start = lower.indexOf(scheme);
-        // "ss://" also sits inside "vless://" and "vmess://": only a match that starts a word counts.
-        while (start > 0 && isSchemeChar(lower.charAt(start - 1))) {
-            start = lower.indexOf(scheme, start + 1);
-        }
-        if (start < 0) {
-            return null;
-        }
-        int end = start;
-        while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
-            end++;
-        }
-        while (end > start + scheme.length() && ".,;:!?)]}>\"'".indexOf(text.charAt(end - 1)) >= 0) {
-            end--;
-        }
-        return end > start + scheme.length() ? text.substring(start, end) : null;
-    }
-
-    private static boolean isSchemeChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.';
-    }
-
-    /**
      * Shared text: a node link or a subscription address.
      *
      * @param afterNodeAdded runs after a node was saved, for example to refresh the Nodes list
      */
     public static void fromText(Context context, View anchor, CharSequence text, NodesPanel.Backend nodes,
             SettingsPanel.Backend settings, Runnable afterNodeAdded) {
-        String link = firstLink(text);
+        String link = SharedLinks.firstLink(text);
         if (link == null) {
             Messages.show(anchor, context.getString(R.string.link_import_none));
         } else if (isNodeLink(link)) {

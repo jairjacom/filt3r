@@ -119,6 +119,9 @@ public class SettingsPanel extends LinearLayout {
         /** The secret an automation app must send along; unique to this install. */
         String automationKey();
 
+        /** Makes a new automation key; the old one stops working at once. */
+        void resetAutomationKey();
+
         String resolverName();
 
         /** The built-in resolver first, then the ones that passed the last test (fastest first). */
@@ -446,10 +449,25 @@ public class SettingsPanel extends LinearLayout {
         automationKey.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager)
                     context.getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("filt3r", backend.automationKey()));
+            android.content.ClipData clip = android.content.ClipData.newPlainText("filt3r", backend.automationKey());
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
+            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+            clip.getDescription().setExtras(extras); // keeps keyboards and clipboard previews from showing it
+            cm.setPrimaryClip(clip);
             Messages.show(this, context.getString(R.string.settings_about_diag_copied), Snackbar.LENGTH_SHORT);
         });
         card.addView(automationKey);
+        Row resetKey = valueRow(context, context.getString(R.string.settings_connection_automation_key_reset),
+                context.getString(R.string.settings_connection_automation_key_reset_summary));
+        resetKey.setOnClickListener(v -> Dialogs.confirm(context,
+                context.getString(R.string.settings_connection_automation_key_reset),
+                context.getString(R.string.settings_connection_automation_key_reset_message),
+                context.getString(R.string.settings_connection_automation_key_reset_action), () -> {
+                    backend.resetAutomationKey();
+                    Messages.show(this, context.getString(R.string.settings_connection_automation_key_reset_done),
+                            Snackbar.LENGTH_SHORT);
+                }));
+        card.addView(resetKey);
     }
 
     private void buildDns(Context context) {

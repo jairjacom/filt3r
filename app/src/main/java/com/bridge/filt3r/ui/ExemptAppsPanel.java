@@ -22,6 +22,7 @@ import com.bridge.filt3r.Effects;
 import com.bridge.filt3r.InstalledApps;
 import com.bridge.filt3r.InstalledApps.App;
 import com.bridge.filt3r.R;
+import com.bridge.filt3r.core.util.AppList;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -219,7 +220,7 @@ public class ExemptAppsPanel extends LinearLayout {
         boolean withSystem = showSystem.isChecked();
         List<App> shown = new ArrayList<>();
         for (App a : apps) {
-            if (a.system && !withSystem && !exempt.contains(a.pkg)) {
+            if (a.system && !withSystem && !isExempt(a)) {
                 continue;
             }
             if (!needle.isEmpty() && !a.label.toLowerCase(Locale.ROOT).contains(needle)
@@ -229,8 +230,8 @@ public class ExemptAppsPanel extends LinearLayout {
             shown.add(a);
         }
         Collections.sort(shown, (x, y) -> {
-            boolean ex = exempt.contains(x.pkg);
-            boolean ey = exempt.contains(y.pkg);
+            boolean ex = isExempt(x);
+            boolean ey = isExempt(y);
             if (ex != ey) {
                 return ex ? -1 : 1;
             }
@@ -238,7 +239,7 @@ public class ExemptAppsPanel extends LinearLayout {
         });
         List<String> key = new ArrayList<>();
         for (App a : shown) {
-            key.add((exempt.contains(a.pkg) ? "1" : "0") + a.pkg + "|" + a.label);
+            key.add((isExempt(a) ? "1" : "0") + a.pkg + "|" + a.label + "|" + a.group.size());
         }
         if (!key.equals(shownKey)) {
             shownKey = key;
@@ -253,15 +254,43 @@ public class ExemptAppsPanel extends LinearLayout {
         empty.setText(apps.isEmpty() ? R.string.exempt_apps_loading : R.string.exempt_apps_no_match);
     }
 
+    /** Android leaves a whole user ID out of the tunnel when one package of it is Exempt, so the whole group counts. */
+    private boolean isExempt(App app) {
+        return AppList.isExempt(app.pkg, app.group, exempt);
+    }
+
+    /** The other packages that share the app's user ID, A to Z; "" when it shares with nobody. */
+    private static String sharedPackages(App app) {
+        List<String> names = new ArrayList<>(app.group);
+        names.remove(app.pkg);
+        Collections.sort(names);
+        return String.join(", ", names);
+    }
+
     private void toggle(App app, boolean on) {
+        if (on && app.group.size() > 1) {
+            // One package of a shared user ID takes the whole group out of the tunnel: ask first.
+            handler.post(adapter::notifyDataSetChanged); // the switch shows the real state until the user agrees
+            Context context = getContext();
+            Dialogs.confirm(context, app.label,
+                    context.getString(R.string.exempt_apps_shared_message, sharedPackages(app)),
+                    context.getString(R.string.firewall_system_continue), () -> apply(app, true));
+            return;
+        }
+        apply(app, on);
+    }
+
+    private void apply(App app, boolean on) {
         if (on) {
             exempt.add(app.pkg);
         } else {
+            exempt.removeAll(app.group); // another package of the user ID would keep the whole group exempt
             exempt.remove(app.pkg);
         }
         backend.setExemptApps(exempt);
         backend.setRestartPending(backend.running());
         banner.setVisibility(backend.running() ? VISIBLE : GONE);
+        adapter.notifyDataSetChanged(); // a shared user ID changes the rows of its other packages too
     }
 
     private static void dim(TextView t) {
@@ -309,6 +338,7 @@ public class ExemptAppsPanel extends LinearLayout {
         private final ImageView icon;
         private final TextView name;
         private final TextView pkg;
+        private final TextView shared;
         private final MaterialSwitch sw;
 
         Row(Context context) {
@@ -327,6 +357,11 @@ public class ExemptAppsPanel extends LinearLayout {
             name.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
+            shared = new TextView(context);
+            shared.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+            dim(shared);
+            shared.setSingleLine(true);
+            shared.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             pkg = new TextView(context);
             pkg.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
             dim(pkg);
@@ -334,6 +369,7 @@ public class ExemptAppsPanel extends LinearLayout {
             pkg.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             texts.addView(name);
             texts.addView(pkg);
+            texts.addView(shared);
             addView(texts, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
             sw = new MaterialSwitch(context);
@@ -345,8 +381,13 @@ public class ExemptAppsPanel extends LinearLayout {
             icon.setImageDrawable(app.icon);
             name.setText(app.label);
             pkg.setText(app.pkg);
+            boolean sharing = app.group.size() > 1;
+            shared.setVisibility(sharing ? VISIBLE : GONE);
+            if (sharing) {
+                shared.setText(getContext().getString(R.string.firewall_shared_with, sharedPackages(app)));
+            }
             sw.setOnCheckedChangeListener(null); // a recycled row must not report a change
-            sw.setChecked(exempt.contains(app.pkg));
+            sw.setChecked(isExempt(app));
             sw.setContentDescription(app.label); // the switch is announced with the app's name
             sw.setOnCheckedChangeListener((b, on) -> {
                 Effects.toggle(sw, on);

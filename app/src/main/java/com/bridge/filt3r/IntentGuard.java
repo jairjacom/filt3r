@@ -37,6 +37,13 @@ final class IntentGuard {
         return key(ctx, AUTOMATION_KEY);
     }
 
+    /** Makes a new automation key; the old one stops working at once. Returns the new key. */
+    static synchronized String resetAutomationKey(Context ctx) {
+        ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove(AUTOMATION_KEY).commit();
+        return key(ctx, AUTOMATION_KEY);
+    }
+
     /** True if the intent carries this install's automation key. */
     static boolean hasAutomationKey(Context ctx, Intent intent) {
         return matches(intent, key(ctx, AUTOMATION_KEY));
