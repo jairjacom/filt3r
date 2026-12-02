@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -116,12 +117,21 @@ public final class HttpsFetcher {
             }
             o.body.close();
             if (o.status >= 300 && o.status < 400 && o.location != null) {
-                target = uri.resolve(o.location).toString();
+                target = redirectTarget(uri, o.location);
                 continue;
             }
             throw new IOException("HTTP " + o.status);
         }
         throw new IOException("too many redirects");
+    }
+
+    /** The next URL after a redirect. @throws IOException if the server's Location is not a URL */
+    static String redirectTarget(URI from, String location) throws IOException {
+        try {
+            return from.resolve(location).toString();
+        } catch (IllegalArgumentException e) {
+            throw new IOException("bad redirect address");
+        }
     }
 
     /** The body and limits of a POST; a GET passes null. */
@@ -175,7 +185,7 @@ public final class HttpsFetcher {
         }
     }
 
-    private static final class Opened {
+    static final class Opened {
         int status;
         String location;
         InputStream body; // closing it closes the connection
@@ -225,7 +235,8 @@ public final class HttpsFetcher {
         throw last != null ? last : new IOException("no address to connect to");
     }
 
-    private static Opened request(SSLSocket tls, URI uri, Post post, Runnable release) throws IOException {
+    /** Package-private so a test can run it on a plain socket pair; {@link #open} passes the TLS socket. */
+    static Opened request(Socket tls, URI uri, Post post, Runnable release) throws IOException {
         String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
         if (uri.getRawQuery() != null) {
             path += "?" + uri.getRawQuery();
@@ -368,6 +379,9 @@ public final class HttpsFetcher {
                 try {
                     left = Long.parseLong((semi >= 0 ? line.substring(0, semi) : line).trim(), 16);
                 } catch (NumberFormatException e) {
+                    throw new IOException("bad chunk size");
+                }
+                if (left < 0) {
                     throw new IOException("bad chunk size");
                 }
                 if (left == 0) {

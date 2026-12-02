@@ -146,13 +146,8 @@ public final class VmessNode extends Node {
         String wsPath = webSocket ? WebSocketOptions.path(options.get("path")) : "";
         boolean ignoredFingerprint = !options.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(options.getOrDefault("alpn", ""));
-        VmessNode node = new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher, webSocket, wsHost,
-                wsPath, cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
-        // The saved link must read back: backups and the node list refuse anything over the cap.
-        if (node.toUri().length() > NodeUri.MAX_LINK) {
-            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
-        }
-        return node;
+        return NodeText.requireSavable(new VmessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, cipher,
+                webSocket, wsHost, wsPath, cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn));
     }
 
     /** Throws the first refusal that applies, in the documented order, up to the host name; returns the cipher. */

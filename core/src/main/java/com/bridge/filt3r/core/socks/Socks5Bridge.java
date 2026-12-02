@@ -32,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -51,7 +52,12 @@ import java.util.function.BooleanSupplier;
  */
 public final class Socks5Bridge {
 
+    /** How long a new connection may take to log in. hev logs in at once, so this is short. */
+    private static final int AUTH_TIMEOUT_MS = 3_000;
+    /** How long a logged-in connection may take to send its request. */
     private static final int HANDSHAKE_TIMEOUT_MS = 10_000;
+    /** Connections that may be waiting to log in at once; more are closed at once, so a local flood cannot exhaust threads. */
+    static final int MAX_PENDING_HANDSHAKES = 64;
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int UDP_HEADER = 10; // RSV(2) FRAG(1) ATYP(1) IPv4(4) PORT(2)
     private static final int DNS_MAX = 4096;
@@ -80,6 +86,7 @@ public final class Socks5Bridge {
     private final BooleanSupplier paused;
     private final byte[] dnsVirtual;
     private final DnsHandler dns;
+    private final Semaphore pendingHandshakes = new Semaphore(MAX_PENDING_HANDSHAKES);
     private final byte[] username;
     private final byte[] password;
     private final Set<Closeable> open = ConcurrentHashMap.newKeySet();
@@ -253,27 +260,43 @@ public final class Socks5Bridge {
 
     private void acceptLoop(ServerSocket s) {
         while (!s.isClosed()) {
+            Socket client;
             try {
-                Socket client = s.accept();
-                open.add(client);
-                pool.execute(() -> handle(client));
+                client = s.accept();
             } catch (IOException e) {
                 return;
+            }
+            if (!pendingHandshakes.tryAcquire()) {
+                closeQuietly(client); // too many are waiting to log in: a flood, not hev
+                continue;
+            }
+            open.add(client);
+            try {
+                pool.execute(() -> handle(client));
+            } catch (Throwable e) { // no thread could be made, or the bridge is stopping: drop this one, keep serving
+                pendingHandshakes.release();
+                open.remove(client);
+                closeQuietly(client);
             }
         }
     }
 
+    /** Runs on its own thread; holds one of the pending-handshake permits until the login is over. */
     private void handle(Socket client) {
+        boolean waitingToLogIn = true;
         try {
-            client.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
+            client.setSoTimeout(AUTH_TIMEOUT_MS);
             client.setTcpNoDelay(true);
             DataInputStream in = new DataInputStream(client.getInputStream());
             OutputStream out = client.getOutputStream();
             String source = authenticate(in, out);
+            waitingToLogIn = false;
+            pendingHandshakes.release();
             if (source == null) {
                 authFailed.incrementAndGet();
                 return;
             }
+            client.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             if (in.readUnsignedByte() != 5) {
                 return;
             }
@@ -292,6 +315,9 @@ public final class Socks5Bridge {
         } catch (IOException | RuntimeException e) {
             // connection dropped or malformed request: just close
         } finally {
+            if (waitingToLogIn) {
+                pendingHandshakes.release();
+            }
             open.remove(client);
             closeQuietly(client);
         }

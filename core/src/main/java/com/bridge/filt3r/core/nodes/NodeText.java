@@ -159,4 +159,17 @@ public final class NodeText {
         }
         return out.toString();
     }
+
+    /**
+     * Returns the node if its saved link fits {@link NodeUri#MAX_LINK}. A longer one could be accepted from a link
+     * and then never read back from the node list or a backup, so it is refused up front.
+     *
+     * @throws MalformedLinkException TOO_LONG
+     */
+    public static <T extends Node> T requireSavable(T node) {
+        if (node.toUri().length() > NodeUri.MAX_LINK) {
+            throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
+        }
+        return node;
+    }
 }

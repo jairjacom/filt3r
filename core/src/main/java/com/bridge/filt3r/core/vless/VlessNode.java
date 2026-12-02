@@ -5,6 +5,7 @@ import static com.bridge.filt3r.core.nodes.NodeText.decodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.encodeUrl;
 import static com.bridge.filt3r.core.nodes.NodeText.isSetAndNot;
 import static com.bridge.filt3r.core.nodes.NodeText.readQuery;
+import static com.bridge.filt3r.core.nodes.NodeText.requireSavable;
 import static com.bridge.filt3r.core.nodes.NodeText.skipsCertificateCheck;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import javax.net.ssl.SSLSocketFactory;
 import com.bridge.filt3r.core.nodes.MalformedLinkException;
 import com.bridge.filt3r.core.nodes.Node;
 import com.bridge.filt3r.core.nodes.NodeText;
+import com.bridge.filt3r.core.nodes.NodeUri;
 import com.bridge.filt3r.core.nodes.WebSocketOptions;
 import com.bridge.filt3r.core.socks.Dialer;
 import com.bridge.filt3r.core.util.IpLiteral;
@@ -30,8 +32,6 @@ import com.bridge.filt3r.core.vless.VlessRejectedException.Reason;
  * print this object's fields.
  */
 public final class VlessNode extends Node {
-
-    private static final int MAX_LINK = 2048;
 
     /** The user id in lower case, canonical 8-4-4-4-12 form. */
     public final String uuid;
@@ -71,7 +71,7 @@ public final class VlessNode extends Node {
      */
     public static VlessNode parse(String uri) {
         String s = uri.trim();
-        if (s.length() > MAX_LINK) {
+        if (s.length() > NodeUri.MAX_LINK) {
             throw new MalformedLinkException(MalformedLinkException.Reason.TOO_LONG);
         }
         if (!s.regionMatches(true, 0, "vless://", 0, 8)) {
@@ -159,8 +159,8 @@ public final class VlessNode extends Node {
         }
         boolean ignoredFingerprint = !query.getOrDefault("fp", "").isEmpty();
         boolean ignoredAlpn = NodeText.namesUnusedAlpn(query.getOrDefault("alpn", ""));
-        return new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
-                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn);
+        return requireSavable(new VlessNode(uuid.toLowerCase(Locale.ROOT), host, port, serverName, webSocket, wsHost, wsPath,
+                cleanName(name == null ? "" : name), ignoredFingerprint, ignoredAlpn));
     }
 
     @Override

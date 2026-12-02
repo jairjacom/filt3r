@@ -878,8 +878,10 @@ public class NodesPanel extends LinearLayout {
         android.content.ClipboardManager cm = (android.content.ClipboardManager)
                 context.getSystemService(Context.CLIPBOARD_SERVICE);
         android.content.ClipData clip = cm.getPrimaryClip();
-        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(context);
-        String link = text == null ? "" : text.toString().trim();
+        // getText() never opens a URI the other app put on the clipboard; the cut keeps a huge text from being copied whole
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+        String link = text == null ? ""
+                : text.subSequence(0, Math.min(text.length(), com.bridge.filt3r.core.nodes.NodeUri.MAX_LINK + 1)).toString().trim();
         if (!LinkImport.isNodeLink(link)) {
             Messages.show(this, context.getString(R.string.nodes_add_clipboard_empty));
             return;

@@ -1102,7 +1102,7 @@ public class Filt3rVpnService extends VpnService {
                 } else {
                     store.updateOne(one, fetcher, names);
                 }
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) { // a hostile server must fail the update, never end the process
                 Log.w(TAG, "subscription update failed: " + e.getMessage());
                 return false;
             }
@@ -1124,7 +1124,7 @@ public class Filt3rVpnService extends VpnService {
                 manager.setNodesAfterUpdate(store.load());
                 saveCertBlacklist(getFilesDir(), manager);
                 Log.i(TAG, "subscriptions updated: " + manager.summary());
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "subscription update failed: " + e.getMessage());
             }
         }
@@ -1655,7 +1655,7 @@ public class Filt3rVpnService extends VpnService {
         }
         try {
             return ctx.getString(R.string.vpn_check_works, ResolverTester.test(stamp, r.viaNode, r.names));
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) { // a hostile DoH server must not end the process
             throw new IOException(ctx.getString(R.string.vpn_check_no_answer, e.getMessage()));
         }
     }
