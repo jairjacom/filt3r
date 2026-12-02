@@ -128,17 +128,30 @@ class FirewallPolicyTest {
     }
 
     @Test
-    void anUnknownOwnerAlwaysPasses() {
-        policy.configure(rules("a", AppRule.of(true, true, true)));
-        locked = true;
-        assertNull(policy.check(null));
-    }
-
-    @Test
     void emptyRulesAreDropped() {
         policy.configure(rules("a", AppRule.NONE));
         assertFalse(policy.needsOwner());
         assertNull(policy.check("a"));
+    }
+
+    @Test
+    void withARuleAnUnknownOwnerIsRefusedButAKnownAppWithoutOneIsNot() {
+        policy.configure(rules("a", WIFI));
+        assertTrue(policy.needsOwner());
+        assertEquals(FirewallPolicy.REASON_OWNER_UNKNOWN, policy.check(null));
+        assertEquals(FirewallPolicy.REASON_OWNER_UNKNOWN, policy.decide(null).refusal());
+        assertNull(policy.check("other.app"));
+        assertNull(policy.decide("other.app").refusal());
+        policy.configure(new HashMap<>());
+        assertNull(policy.check(null));
+    }
+
+    @Test
+    void anUnknownOwnerIsRefusedEvenWhenTheRuleWouldNotApplyNow() {
+        policy.configure(rules("a", WIFI));
+        metered = true; // the rule does not block "a" on this network
+        assertNull(policy.check("a"));
+        assertEquals(FirewallPolicy.REASON_OWNER_UNKNOWN, policy.check(null));
     }
 
     @Test

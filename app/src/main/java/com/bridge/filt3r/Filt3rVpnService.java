@@ -1756,9 +1756,12 @@ public class Filt3rVpnService extends VpnService {
         return IpLookup.lookup(r.fetcher::get, ip);
     }
 
-    /** What the firewall says about this app's traffic. An unknown owner has no rule and passes. */
+    /**
+     * What the firewall says about this app's traffic. While a rule exists, a flow with no known owner is refused
+     * (ADR 0008). Uid 0 counts as unknown: Android shows it for a socket that was already closed.
+     */
     private Verdict firewallVerdict(AppId owner) {
-        return firewall.decide(owner == null ? null : owner.key());
+        return firewall.decide(owner == null || owner.uid() == 0 ? null : owner.key());
     }
 
     /**
