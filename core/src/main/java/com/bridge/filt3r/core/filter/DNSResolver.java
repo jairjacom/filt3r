@@ -54,7 +54,7 @@ public class DNSResolver {
 
 	private static boolean enableLocalResolver = false;
 	private static int localResolverTTL = 0;
-	private static PatternSequence customIPMappings = null;
+	private static volatile PatternSequence customIPMappings = null;
 
 	private static final int TYPE_AAAA = 28;
 	private volatile boolean allowIPv6 = true;
@@ -68,6 +68,17 @@ public class DNSResolver {
 		customIPMappings = customMappings;
 		localResolverTTL= ttl;
 		enableLocalResolver = enabled;
+	}
+
+	/** Swaps in a whole new set of custom answers; the one in use is never edited. */
+	static void setCustomMappings(PatternSequence customMappings) {
+		customIPMappings = customMappings;
+	}
+
+	/** The custom answer for a key such as ">4example.com" (">6" for IPv6), or null. */
+	static byte[] customAnswer(String key) {
+		PatternSequence mappings = customIPMappings; // read once: the set may be swapped meanwhile
+		return mappings == null ? null : (byte[]) mappings.match(key);
 	}
 
 	/** When off, AAAA queries get an empty answer so apps use IPv4 only. */
@@ -181,8 +192,7 @@ public class DNSResolver {
 			filterIP = DNSResponsePatcher.ipv6_blocked;
 		}
 
-		if (customIPMappings != null)
-			ip = (byte[]) customIPMappings.match(prfx+host.toLowerCase());
+		ip = customAnswer(prfx+host.toLowerCase());
 		if (ip == null && DNSResponsePatcher.filter(host, false)) {
 			DNSResponsePatcher.logNstats(true, host);
 			ip = filterIP;

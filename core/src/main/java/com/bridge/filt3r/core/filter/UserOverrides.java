@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import com.bridge.filt3r.core.util.IpLiteral;
+
 /**
  * The user's own rules, kept in the filter's additionalHosts.txt: "host" blocks a domain, "!host"
  * allows it (a rule covers the domain and its sub domains), and ">host ip" answers a name with a
@@ -201,24 +203,7 @@ public final class UserOverrides {
      */
     public static String normaliseIp(String ip) {
         String a = ip == null ? "" : ip.trim().toLowerCase(Locale.ROOT);
-        if (a.indexOf(':') < 0) {
-            String[] parts = a.split("\\.", -1);
-            if (parts.length != 4) {
-                throw new IllegalArgumentException("Not an IP address");
-            }
-            for (String p : parts) {
-                if (p.isEmpty() || p.length() > 3 || !p.chars().allMatch(c -> c >= '0' && c <= '9') || Integer.parseInt(p) > 255) {
-                    throw new IllegalArgumentException("Not an IP address");
-                }
-            }
-            return a;
-        }
-        if (a.length() > 45 || !a.chars().allMatch(c -> c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c == ':' || c == '.')) {
-            throw new IllegalArgumentException("Not an IP address");
-        }
-        try {
-            java.net.InetAddress.getByName(a); // has a ':', so this is parsed as a literal and never looks anything up
-        } catch (java.net.UnknownHostException e) {
+        if (a.length() > 45 || IpLiteral.parse(a) == null) { // never InetAddress.getByName: it would look the text up
             throw new IllegalArgumentException("Not an IP address");
         }
         return a;

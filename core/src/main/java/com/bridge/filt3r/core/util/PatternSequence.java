@@ -112,6 +112,7 @@ public class PatternSequence {
     }
 
     public void clear() {
+        matchedPatternCache.clear();
         patternList.clear();
     }
 
