@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (planned v1.0.0)
+## v1.0.0-rc.1
 
 - Settings > DNS now says that filt3r's own lookups (block list addresses, subscription updates, node tests) use its built-in resolver, through a node, whatever resolver you picked for your own DNS questions. The one exception, now written down: the first download of a brand new subscription, before any node works, goes out directly and Cloudflare (1.1.1.1) looks up its names.
 - Release build hardening: a release is built only from a commit on main, after the core tests pass, without a shared build cache, and with pinned build tools and NDK. The signing step now refuses to run unless the expected signing certificate is configured, and checks that native libraries are aligned for 16 KB pages. Each release also attaches its source code (the repository plus the patched hev tunnel tree). Crash reports in About now show real class and method names instead of scrambled ones. THIRD_PARTY_NOTICES now names every lwIP copyright holder and the Kotlin libraries inside the APK.
