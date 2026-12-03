@@ -82,6 +82,36 @@ TCP/IP stack inside hev (the heiher/lwip fork).
 > LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 > SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+The lwIP sources that are compiled into hev carry these copyright holders in their file headers. The
+licence text of each file (the BSD-3-Clause text above, or the short BSD-style or ISC-style text some files
+carry) stays in that file's header, in the source archive attached to each release:
+
+- Swedish Institute of Computer Science (2001-2004); author Adam Dunkels
+- Inico Technologies Ltd (2010, 2015); author Ivan Delamer
+- Simon Goldschmidt (2017, 2018)
+- Dominik Spies (2007)
+- Leon Woestenberg (2001-2004); Axon Digital Design B.V. (2003-2004)
+- Joel Cunningham, Garmin International, Inc. (2017)
+- Jasper Verschueren (2018)
+- CITEL Technologies Ltd (2002)
+- Benjamin Aigner (2017)
+- hev (2021)
+
+The lwIP PPP files are compiled too, but no PPP text was found in the built library, so they are probably not
+part of it. Their holders are named here for completeness: Carnegie Mellon University (1984-2000), Paul Mackerras
+(1993-2003), Eric Rosenquist (1995), Tommi Komulainen (1999), Marc Boucher, Services Informatiques
+(MBSI) inc. (2003, 2006), Google, Inc. (2002-2004), Sun Microsystems, Inc. (2001), Global Election Systems
+Inc. (1998), The Australian National University (1994), The Regents of the University of California (1989),
+Francis Dupont, INRIA and GIE DYADE (1995-1999), The NetBSD Foundation, Inc. (2002), and Paul Bakker
+(2009, PolarSSL arc4 and des).
+
+## Kotlin standard library 2.2.10 and kotlinx.coroutines 1.6.4 (Apache-2.0)
+
+Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors. Both libraries come in
+through Material Components and AndroidX and are in the APK. They are licensed under the Apache License,
+Version 2.0; the full text is printed once, in the next section. Sources:
+https://github.com/JetBrains/kotlin and https://github.com/Kotlin/kotlinx.coroutines
+
 ## Material Components for Android 1.14.0 and AndroidX (Apache-2.0)
 
 User interface library and its AndroidX dependencies. The Material Components repository has no

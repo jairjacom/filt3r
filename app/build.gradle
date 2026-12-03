@@ -4,6 +4,13 @@ plugins {
 
 def appVersion = '0.0.14'
 
+// The hev revision shown in the native build comes from the one pinned commit in scripts/fetch-hev.sh.
+def hevMatch = rootProject.file('scripts/fetch-hev.sh').text =~ /(?m)^HEV_COMMIT=([0-9a-f]{40})$/
+if (!hevMatch.find()) {
+    throw new GradleException('HEV_COMMIT not found in scripts/fetch-hev.sh')
+}
+def hevRevId = hevMatch.group(1).take(7)
+
 base {
     archivesName = "filt3r-${appVersion}"
 }
@@ -11,6 +18,10 @@ base {
 android {
     namespace 'com.bridge.filt3r'
     compileSdk 36
+    // Pinned, so a runner image update cannot change the tools that build and sign the release.
+    // Keep in step with BUILD_TOOLS_VERSION in .github/workflows/release.yml and release-check.yml.
+    buildToolsVersion '36.0.0'
+    ndkVersion '28.2.13676358'
 
     defaultConfig {
         applicationId 'com.bridge.filt3r'
@@ -30,7 +41,7 @@ android {
         externalNativeBuild {
             ndkBuild {
                 targets 'hev-socks5-tunnel'
-                arguments 'REV_ID=c5584fe'
+                arguments "REV_ID=${hevRevId}"
             }
         }
     }
@@ -41,25 +52,10 @@ android {
         }
     }
 
-    signingConfigs {
-        release {
-            // Filled only when the release job provides a keystore; a plain local build stays unsigned.
-            if (System.getenv('RELEASE_STORE_FILE')) {
-                storeFile file(System.getenv('RELEASE_STORE_FILE'))
-                storePassword System.getenv('RELEASE_STORE_PASSWORD')
-                keyAlias System.getenv('RELEASE_KEY_ALIAS')
-                keyPassword System.getenv('RELEASE_STORE_PASSWORD') // PKCS12: key and store share one password
-            }
-        }
-    }
-
     buildTypes {
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (System.getenv('RELEASE_STORE_FILE')) {
-                signingConfig signingConfigs.release
-            }
         }
     }
 

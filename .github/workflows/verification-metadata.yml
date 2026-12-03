@@ -28,17 +28,6 @@ jobs:
       - name: Fetch hev-socks5-tunnel (pinned tag and submodules)
         run: scripts/fetch-hev.sh
 
-      - name: Make a throwaway test key (exists only in this job)
-        run: |
-          PW="$(openssl rand -hex 16)"
-          echo "::add-mask::$PW"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 -alias test \
-            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=filt3r throwaway test key" \
-            -storepass "$PW" -keypass "$PW"
-          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/test.p12" >> "$GITHUB_ENV"
-          echo "RELEASE_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_ALIAS=test" >> "$GITHUB_ENV"
-
       # No setup-gradle here: a warm cache could hide artifacts from the metadata.
       - name: Write verification metadata for the tasks CI runs
         run: ./gradlew --write-verification-metadata sha256 :core:test :app:assembleRelease --no-daemon

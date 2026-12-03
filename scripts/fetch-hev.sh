@@ -12,10 +12,6 @@ YAML_COMMIT=94441ec8777eb319936735a58b376963d09c73d4
 
 PATCH="$(cd "$(dirname "$0")" && pwd)/hev-app-owner.patch"
 DEST="$(dirname "$0")/../app/src/main/jni/hev-socks5-tunnel"
-rm -rf "$DEST"
-git clone --quiet --branch "$TAG" https://github.com/heiher/hev-socks5-tunnel "$DEST"
-cd "$DEST"
-git submodule update --init --quiet
 
 check() {
     actual=$(git -C "$1" rev-parse HEAD)
@@ -24,7 +20,13 @@ check() {
         exit 1
     fi
 }
+
+rm -rf "$DEST"
+git clone --quiet --branch "$TAG" https://github.com/heiher/hev-socks5-tunnel "$DEST"
+cd "$DEST"
+# The superproject commit is checked before any submodule is fetched: its gitlinks decide which commits are cloned.
 check . "$HEV_COMMIT"
+git submodule update --init --quiet
 check src/core "$CORE_COMMIT"
 check third-part/hev-task-system "$TASK_COMMIT"
 check third-part/lwip "$LWIP_COMMIT"
