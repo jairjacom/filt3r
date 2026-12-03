@@ -1,9 +1,13 @@
 name: release
 
 # Runs when a tag like v0.0.1 is pushed. Three jobs, so the signing key only ever meets apksigner:
-#   build   - compiles the unsigned release APK. No secrets.
-#   sign    - signs it with the release key (environment "release"), verifies it, prints the SHA-256 values.
-#   publish - makes a GitHub release with the signed APK and its checksum. No secrets, only a release token.
+#   build   - read-only token, no secrets, no shared Gradle cache. Refuses a tag that is not on main, runs the core
+#             tests, compiles the unsigned release APK and prepares everything the publish job needs as data:
+#             the release notes, the prerelease flag and the source archive.
+#   sign    - signs the APK with the release key (environment "release"), verifies it, prints the SHA-256 values.
+#             No checkout: no repository script can reach the key.
+#   publish - makes the GitHub release. No checkout and no repository script runs here. The write token is
+#             given only to the step that creates the release.
 # The tag must match `appVersion` in app/build.gradle.
 on:
   push:
@@ -12,6 +16,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Must equal buildToolsVersion in app/build.gradle (the build job checks it). apksigner and zipalign come from here.
+  BUILD_TOOLS_VERSION: '36.0.0'
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -19,6 +27,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tagged commit must be on main
+        run: |
+          set -eu
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "FAIL: $GITHUB_SHA is not on main. A release is built only from code that passed review and release-check."; exit 1
+          }
 
       - name: versionCode must be higher than the previous release
         run: sh scripts/check-version-code.sh
@@ -31,6 +48,11 @@ jobs:
           [ -n "$VERSION" ] || { echo "appVersion not found in app/build.gradle"; exit 1; }
           [ "$TAG" = "v$VERSION" ] || { echo "tag $TAG does not match appVersion $VERSION"; exit 1; }
 
+      - name: Build tools version must match app/build.gradle
+        run: |
+          GRADLE_BT="$(sed -n "s/^ *buildToolsVersion '\(.*\)'$/\1/p" app/build.gradle)"
+          [ "$GRADLE_BT" = "$BUILD_TOOLS_VERSION" ] || { echo "FAIL: app/build.gradle has build tools '$GRADLE_BT', this workflow has '$BUILD_TOOLS_VERSION'"; exit 1; }
+
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
         with:
           distribution: temurin
@@ -38,28 +60,68 @@ jobs:
 
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
+      # No cache: the release is built from scratch, so nothing a branch build left in a shared cache can reach it.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-disabled: true
 
       - name: Fetch hev-socks5-tunnel (pinned tag and submodules)
         run: scripts/fetch-hev.sh
 
+      - name: Run core unit tests
+        run: ./gradlew :core:test --no-daemon
+
       - name: Build the unsigned release APK
         run: ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Keep exactly one APK, and refuse a debuggable one
+      - name: Keep exactly one APK, refuse a debuggable one, refuse a Windows-only string in the native library
         run: |
           set -eu
           [ "$(ls app/build/outputs/apk/release/*.apk | wc -l)" = 1 ] || { echo "expected one APK"; ls app/build/outputs/apk/release; exit 1; }
           cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/unsigned.apk"
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
           if "$BT/aapt2" dump badging "$RUNNER_TEMP/unsigned.apk" | grep -q "application-debuggable"; then
             echo "FAIL: the release APK is debuggable"; exit 1
           fi
+          unzip -p "$RUNNER_TEMP/unsigned.apk" lib/arm64-v8a/libhev-socks5-tunnel.so > "$RUNNER_TEMP/hev.so"
+          if grep -a -i -q -e wintun -e '\.dll' "$RUNNER_TEMP/hev.so"; then
+            echo "FAIL: libhev-socks5-tunnel.so contains 'wintun' or '.dll'; the Windows tunnel code must not be in the build"; exit 1
+          fi
+
+      - name: Prepare the release notes, the prerelease flag and the source archive
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          OUT="$RUNNER_TEMP/extras"
+          mkdir -p "$OUT"
+          # Fails the job if CHANGELOG.md has no section for this tag, so no release goes out without notes.
+          sh scripts/release-notes.sh "$TAG" > "$OUT/notes.md"
+          # A release candidate (tag with a hyphen, e.g. v1.0.0-rc.1) is published as a prerelease, never as the latest release.
+          sh scripts/release-flags.sh "$TAG" > "$OUT/flags.txt"
+          # Source archive: the repository at the tag plus the patched hev tree that scripts/fetch-hev.sh made.
+          NAME="filt3r-${TAG#v}-source"
+          STAGE="$RUNNER_TEMP/stage"
+          mkdir -p "$STAGE"
+          git archive --format=tar --prefix="$NAME/" HEAD | tar -x -C "$STAGE"
+          mkdir -p "$STAGE/$NAME/app/src/main/jni"
+          cp -a app/src/main/jni/hev-socks5-tunnel "$STAGE/$NAME/app/src/main/jni/"
+          find "$STAGE/$NAME/app/src/main/jni/hev-socks5-tunnel" -name .git -prune -exec rm -rf {} +
+          tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
+          (cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
+          ls -l "$OUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unsigned-apk
           path: ${{ runner.temp }}/unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-extras
+          path: ${{ runner.temp }}/extras
           retention-days: 1
           if-no-files-found: error
 
@@ -86,10 +148,13 @@ jobs:
         run: |
           set -eu
           umask 077
+          # The certificate we expect is the only thing that tells a stolen-key or wrong-key signature from ours.
+          [ -n "$EXPECTED_CERT_SHA256" ] || { echo "FAIL: the repository variable RELEASE_CERT_SHA256 is not set; refusing to sign without a certificate to compare"; exit 1; }
           KS="$RUNNER_TEMP/release.p12"
           trap 'rm -f "$KS"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          [ -x "$BT/apksigner" ] || { echo "FAIL: build tools $BUILD_TOOLS_VERSION not found on the runner"; exit 1; }
           OUT="filt3r-${TAG#v}.apk"
           # PKCS12: the key and the store share one password.
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
@@ -100,9 +165,11 @@ jobs:
           CERT="$(sed -n 's/^.*Signer.*certificate SHA-256 digest: //p' verify.txt | head -n 1)"
           [ -n "$CERT" ] || { echo "no signer certificate found"; exit 1; }
           EXPECTED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
-          if [ -n "$EXPECTED" ] && [ "$CERT" != "$EXPECTED" ]; then
-            echo "FAIL: the APK is signed by $CERT, expected $EXPECTED"; exit 1
-          fi
+          [ "$CERT" = "$EXPECTED" ] || { echo "FAIL: the APK is signed by $CERT, expected $EXPECTED"; exit 1; }
+          # Native libraries must start on a 16 KB boundary.
+          # Not piped into tail: without pipefail a failed check would pass.
+          "$BT/zipalign" -c -P 16 -v 4 "$OUT" > zipalign.txt || { tail -n 20 zipalign.txt; echo "FAIL: native libraries are not aligned to 16 KB"; exit 1; }
+          tail -n 3 zipalign.txt
           SIZE="$(stat -c %s "$OUT")"
           [ "$SIZE" -le 10485760 ] || { echo "FAIL: larger than 10 MiB ($SIZE)"; exit 1; }
           sha256sum "$OUT" > "$OUT.sha256"
@@ -125,12 +192,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
+      # No checkout: nothing from the repository runs in this job. Everything it uses is data from the two jobs above.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: signed-apk
           path: signed
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-extras
+          path: extras
 
       - name: Create the GitHub release
         env:
@@ -139,17 +210,22 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
-          # Fails the job if CHANGELOG.md has no section for this tag, so no release goes out without notes.
-          sh scripts/release-notes.sh "$TAG" > notes.md
-          # A release candidate (tag with a hyphen, e.g. v1.0.0-rc.1) is published as a prerelease, never as the latest release.
-          FLAGS="$(sh scripts/release-flags.sh "$TAG")"
+          FLAGS="$(cat extras/flags.txt)"
+          case "$FLAGS" in
+            ''|--prerelease) ;;
+            *) echo "FAIL: unexpected release flag '$FLAGS'"; exit 1 ;;
+          esac
           CERT="$(cat signed/cert-sha256.txt)"
+          printf '%s' "$CERT" | grep -Eq '^[0-9a-f]{64}$' || { echo "FAIL: certificate fingerprint is not 64 hex digits"; exit 1; }
+          cp extras/notes.md notes.md
           {
             echo
             echo "Signing certificate SHA-256: \`$CERT\`. Check it with: apksigner verify --print-certs <apk>"
+            echo
+            echo "Source code for this build (the repository at the tag plus the patched hev-socks5-tunnel tree): \`filt3r-${TAG#v}-source.tar.gz\`."
           } >> notes.md
-          cd signed
           # $FLAGS is empty or one fixed word; it must stay unquoted so an empty value adds no argument.
           # shellcheck disable=SC2086
-          gh release create "$TAG" filt3r-*.apk filt3r-*.apk.sha256 --verify-tag --title "$TAG" $FLAGS \
-            --notes-file ../notes.md
+          gh release create "$TAG" signed/filt3r-*.apk signed/filt3r-*.apk.sha256 \
+            extras/filt3r-*-source.tar.gz extras/filt3r-*-source.tar.gz.sha256 \
+            --verify-tag --title "$TAG" $FLAGS --notes-file notes.md

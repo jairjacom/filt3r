@@ -31,16 +31,20 @@ Android 16 or newer (API 36), 64-bit ARM. Java, classic Views. The APK is about 
 Builds run in GitHub Actions only (`.github/workflows`). CI fetches hev-socks5-tunnel at a pinned tag,
 checks every pinned commit (`scripts/fetch-hev.sh`), applies our small patch that lets the bridge learn which
 app owns a connection (`scripts/hev-app-owner.patch`) and compiles it with the NDK. Actions and the Gradle
-wrapper are pinned by checksum.
+wrapper are pinned by checksum, as are the Gradle dependencies (`gradle/verification-metadata.xml`). The NDK and
+build tools versions are pinned too. A release is built only from a commit on main.
 
 ## Licence
 
 Our code is GPL-2.0-or-later, inherited from PersonalDNSFilter. The APK includes Apache-2.0 components
-(Material Components, AndroidX), so it is conveyed under GPL-3.0. The full text is in `LICENSE`.
+(Material Components, AndroidX, the Kotlin libraries), so it is conveyed under GPL-3.0. The full text is in `LICENSE`.
 
 Third-party licences and credits are in `app/src/main/assets/THIRD_PARTY_NOTICES.md`: PersonalDNSFilter
 (Ingo Zenz), hev-socks5-tunnel, lwIP, libyaml and Material Components. The app shows both texts under
 Settings > About.
+
+Source code: every release attaches `filt3r-<version>-source.tar.gz`, the repository at the release tag plus the
+patched hev-socks5-tunnel tree that `scripts/fetch-hev.sh` builds (the repository on its own does not contain hev).
 
 ## Privacy
 
