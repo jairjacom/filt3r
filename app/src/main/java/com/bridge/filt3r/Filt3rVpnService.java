@@ -491,8 +491,9 @@ public class Filt3rVpnService extends VpnService {
             Socks5Bridge b = new Socks5Bridge(DNS_V4_BYTES, (client, query) -> {
                 // The owner is asked only when the log will keep it or a firewall rule needs it.
                 boolean logging = settings.queryLogEnabled();
-                AppId owner = logging || firewall.needsOwner() ? owners.owner(client, DNS_REMOTE) : null;
-                Verdict verdict = firewallVerdict(owner);
+                boolean needsOwner = firewall.needsOwner(); // read once: a rule saved between lookup and verdict must not refuse an unlooked-up flow
+                AppId owner = logging || needsOwner ? owners.owner(client, DNS_REMOTE) : null;
+                Verdict verdict = needsOwner ? firewallVerdict(owner) : Verdict.ALLOW;
                 if (verdict.refusal() != null) {
                     if (logging) {
                         queryLog.addRefused(query, owner == null ? null : owner.label(),
@@ -518,8 +519,12 @@ public class Filt3rVpnService extends VpnService {
                 }
             }, viaNode, direct, DNSResponsePatcher::isPaused);
             b.setConnectionGate((client, dest, port) -> {
-                AppId owner = firewall.needsOwner() ? owners.owner(client, new InetSocketAddress(dest, port)) : null;
-                Verdict verdict = firewallVerdict(owner);
+                boolean needsOwner = firewall.needsOwner();
+                AppId owner = needsOwner ? owners.owner(client, new InetSocketAddress(dest, port)) : null;
+                if (owner != null && owner.uid() == 0) {
+                    owner = null; // Android shows uid 0 for an orphaned TCP socket: the owner is unknown, and is logged so
+                }
+                Verdict verdict = needsOwner ? firewallVerdict(owner) : Verdict.ALLOW;
                 if (verdict.refusal() != null && owner != null && settings.queryLogEnabled()) {
                     // The refused socket is closed by the time the log looks, and Android then names the wrong owner or none.
                     if (refusedOwners.size() > 1000) {
@@ -1756,7 +1761,7 @@ public class Filt3rVpnService extends VpnService {
         return IpLookup.lookup(r.fetcher::get, ip);
     }
 
-    /** What the firewall says about this app's traffic. An unknown owner has no rule and passes. */
+    /** What the firewall says about this app's traffic. While a rule exists, a flow with no known owner is refused (ADR 0008). */
     private Verdict firewallVerdict(AppId owner) {
         return firewall.decide(owner == null ? null : owner.key());
     }

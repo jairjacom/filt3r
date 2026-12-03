@@ -9,12 +9,15 @@ import java.util.Set;
 
 /**
  * The firewall's decision, kept free of Android so it can be tested on the JVM. One app rule per app (the boxes
- * the user ticked); a flow with no known owner has no rule and passes (ADR 0004, ADR 0006). An unexpected error
- * blocks. Apps that are Exempt and have no box ticked never reach this class: they do not enter the tunnel.
+ * the user ticked). While any rule exists a flow with no known owner is refused: an app must not slip past its
+ * rule by closing its socket before the owner is looked up (ADR 0008, which replaces the "unknown owner passes"
+ * part of ADR 0004 and 0006). With no rule saved nothing is refused. An unexpected error blocks. Apps that are
+ * Exempt and have no box ticked never reach this class: they do not enter the tunnel.
  */
 public final class FirewallPolicy {
 
     public static final String REASON_APP_RULE = "App rule";
+    public static final String REASON_OWNER_UNKNOWN = "Owner unknown";
     public static final String REASON_DEVICE_LOCKED = "Device locked";
     public static final String REASON_ERROR = "Firewall error";
 
@@ -85,12 +88,15 @@ public final class FirewallPolicy {
 
     /**
      * @param appKey the app's key ({@code AppId.key()}); null when the owner is unknown or was not looked up.
-     *               An unknown owner has no rule, so it always passes.
+     *               While a rule exists an unknown owner is refused; with no rule it passes (and the lookup is skipped).
      * @return the reason to refuse the flow (one of the REASON_ constants), or null to let it through
      */
     public String check(String appKey) {
         try {
-            AppRule rule = appKey == null ? null : rules.get(appKey);
+            if (appKey == null) {
+                return rules.isEmpty() ? null : REASON_OWNER_UNKNOWN;
+            }
+            AppRule rule = rules.get(appKey);
             if (rule == null) {
                 return null;
             }
