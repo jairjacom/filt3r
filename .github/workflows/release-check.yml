@@ -31,6 +31,9 @@ jobs:
       - name: Release flags (a hyphenated tag is a prerelease)
         run: sh scripts/test-release-flags.sh
 
+      - name: Release notes layout rules
+        run: sh scripts/test-release-notes-format.sh
+
       - name: Changelog has a section for the app version
         run: |
           set -eu
