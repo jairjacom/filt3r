@@ -87,6 +87,7 @@ licence text of each file (the BSD-3-Clause text above, or the short BSD-style o
 carry) stays in that file's header, in the source archive attached to each release:
 
 - Swedish Institute of Computer Science (2001-2004); author Adam Dunkels
+- Adam Dunkels (2002-2003, the uIP-derived dns.c)
 - Inico Technologies Ltd (2010, 2015); author Ivan Delamer
 - Simon Goldschmidt (2017, 2018)
 - Dominik Spies (2007)
@@ -105,7 +106,7 @@ Inc. (1998), The Australian National University (1994), The Regents of the Unive
 Francis Dupont, INRIA and GIE DYADE (1995-1999), The NetBSD Foundation, Inc. (2002), and Paul Bakker
 (2009, PolarSSL arc4 and des).
 
-## Kotlin standard library 2.2.10 and kotlinx.coroutines 1.6.4 (Apache-2.0)
+## Kotlin standard library and kotlinx.coroutines 1.6.4 (Apache-2.0)
 
 Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors. Both libraries come in
 through Material Components and AndroidX and are in the APK. They are licensed under the Apache License,

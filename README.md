@@ -31,8 +31,8 @@ Android 16 or newer (API 36), 64-bit ARM. Java, classic Views. The APK is about 
 Builds run in GitHub Actions only (`.github/workflows`). CI fetches hev-socks5-tunnel at a pinned tag,
 checks every pinned commit (`scripts/fetch-hev.sh`), applies our small patch that lets the bridge learn which
 app owns a connection (`scripts/hev-app-owner.patch`) and compiles it with the NDK. Actions and the Gradle
-wrapper are pinned by checksum, as are the Gradle dependencies (`gradle/verification-metadata.xml`), the NDK and the
-build tools. A release is built only from a commit on main.
+wrapper are pinned by checksum, as are the Gradle dependencies (`gradle/verification-metadata.xml`). The NDK and
+build tools versions are pinned too. A release is built only from a commit on main.
 
 ## Licence
 

@@ -167,7 +167,9 @@ jobs:
           EXPECTED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
           [ "$CERT" = "$EXPECTED" ] || { echo "FAIL: the APK is signed by $CERT, expected $EXPECTED"; exit 1; }
           # Native libraries must start on a 16 KB boundary.
-          "$BT/zipalign" -c -P 16 -v 4 "$OUT" | tail -n 3
+          # Not piped into tail: without pipefail a failed check would pass.
+          "$BT/zipalign" -c -P 16 -v 4 "$OUT" > zipalign.txt || { tail -n 20 zipalign.txt; echo "FAIL: native libraries are not aligned to 16 KB"; exit 1; }
+          tail -n 3 zipalign.txt
           SIZE="$(stat -c %s "$OUT")"
           [ "$SIZE" -le 10485760 ] || { echo "FAIL: larger than 10 MiB ($SIZE)"; exit 1; }
           sha256sum "$OUT" > "$OUT.sha256"

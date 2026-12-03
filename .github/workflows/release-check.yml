@@ -90,7 +90,9 @@ jobs:
           echo "--- signature"
           "$BT/apksigner" verify --verbose --print-certs "$APK" | head -12
           echo "--- 16 KB alignment of native libraries"
-          "$BT/zipalign" -c -P 16 -v 4 "$APK" | tail -n 3
+          # Not piped into tail: without pipefail a failed check would pass.
+          "$BT/zipalign" -c -P 16 -v 4 "$APK" > "$RUNNER_TEMP/zipalign.txt" || { tail -n 20 "$RUNNER_TEMP/zipalign.txt"; echo "FAIL: native libraries are not aligned to 16 KB"; exit 1; }
+          tail -n 3 "$RUNNER_TEMP/zipalign.txt"
           echo "--- debuggable?"
           if "$BT/aapt2" dump badging "$APK" | grep -q "application-debuggable"; then
             echo "FAIL: the release APK is debuggable"; exit 1
