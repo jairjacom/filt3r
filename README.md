@@ -50,7 +50,11 @@ patched hev-socks5-tunnel tree that `scripts/fetch-hev.sh` builds (the repositor
 
 filt3r sends no data to its author. It talks to your Shadowsocks, Trojan, VLESS and VMess nodes, your DNS resolver, and the
 subscription and block-list URLs you configure. Block lists are downloaded through your node, so the
-servers hosting them see the node's address, not yours. All block lists start switched off.
+servers hosting them see the node's address, not yours. All block lists start switched off. Your own DNS
+questions go to the resolver you pick in Settings. filt3r's own lookups (block-list addresses, subscription
+updates, node tests) use its built-in resolver instead, through a node. The one exception is the first download
+of a brand new subscription, before any node works: it goes out directly from your phone, and Cloudflare
+(1.1.1.1) looks up its names.
 
 The log can show which app made each connection. To name an app, and to tell an app that was uninstalled from one
 that is installed, filt3r declares the Android permission `QUERY_ALL_PACKAGES`: it lets filt3r see the list of apps

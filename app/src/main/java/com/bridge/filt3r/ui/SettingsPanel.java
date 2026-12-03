@@ -475,6 +475,7 @@ public class SettingsPanel extends LinearLayout {
         Row resolverRow = valueRow(context, context.getString(R.string.settings_dns_resolver), backend.resolverName());
         resolverRow.setOnClickListener(v -> chooseResolver(resolverRow));
         card.addView(resolverRow);
+        card.addView(note(context, context.getString(R.string.settings_dns_builtin_help)));
 
         Row rules = valueRow(context, context.getString(R.string.overrides_title), OverridesDialog.summary(context, backend));
         rules.setOnClickListener(v -> OverridesDialog.show(context, backend,
