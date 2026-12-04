@@ -1632,6 +1632,16 @@ public class MainActivity extends Activity
     }
 
     @Override
+    public boolean restartAfterBoot() {
+        return settings.restartAfterBoot();
+    }
+
+    @Override
+    public void setRestartAfterBoot(boolean on) {
+        settings.setRestartAfterBoot(on);
+    }
+
+    @Override
     public boolean historyEnabled() {
         return settings.historyEnabled();
     }

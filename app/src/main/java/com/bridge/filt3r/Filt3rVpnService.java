@@ -293,6 +293,7 @@ public class Filt3rVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
+            new Settings(this).setWasRunning(false); // the user disconnected: a reboot must not bring it back
             shutdown(TunnelState.State.STOPPED);
             return START_NOT_STICKY;
         }
@@ -328,6 +329,8 @@ public class Filt3rVpnService extends VpnService {
         startForeground(NOTIFICATION_ID, buildNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
         TunnelState.set(TunnelState.State.STARTING);
+        new Settings(this).setWasRunning(true);
+        getSystemService(NotificationManager.class).cancel(BootReceiver.NOTIFICATION_ID); // a "did not reconnect" notice is stale now
         starting = true;
         StartScope startScope = scope;
         worker.execute(() -> startTunnel(startScope));
@@ -1590,6 +1593,7 @@ public class Filt3rVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        new Settings(this).setWasRunning(false); // another VPN app took over on purpose: do not take it back at boot
         shutdown(TunnelState.State.STOPPED);
     }
 

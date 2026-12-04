@@ -130,6 +130,11 @@
     <string name="settings_privacy_always_on">Always-on VPN</string>
     <string name="settings_privacy_always_on_summary">Opens Android\'s VPN settings, where you can switch on Always-on VPN and Block connections without VPN.</string>
     <string name="settings_privacy_always_on_missing">This phone has no VPN settings page to open.</string>
+    <string name="settings_privacy_restart_after_boot">Re-start filt3r</string>
+    <string name="settings_privacy_restart_after_boot_summary">Reconnects after the phone restarts, if filt3r was on. Android\'s Always-on VPN is more reliable and also blocks leaks. If you force-stop filt3r in Android settings, Android keeps it from starting until you open it again.</string>
+    <string name="boot_reconnect_channel">Reconnect after restart</string>
+    <string name="boot_reconnect_title">filt3r did not reconnect</string>
+    <string name="boot_reconnect_text">Tap to reconnect. Until then your traffic is not protected.</string>
     <string name="settings_about_diag_title">Copy diagnostics</string>
     <string name="settings_about_diag_summary">Versions, state and counts for a bug report. No addresses or passwords.</string>
     <string name="settings_about_diag_copy">Copy</string>
