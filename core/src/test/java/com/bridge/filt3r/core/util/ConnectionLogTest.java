@@ -217,4 +217,55 @@ class ConnectionLogTest {
         log.removeApps(java.util.Set.of("org.example.unknown"));
         assertEquals(1, log.lines().size());
     }
+
+    @Test
+    void theAddressOwnerStatusAndHintAreKeptWithTheLineAndParseBack() throws IOException {
+        ConnectionLog log = newLog();
+        ConnectionLog.Note note = new ConnectionLog.Note("172.217.116.4", OwnerStatus.CLOSED,
+                "org.example.chrome", "Chrome");
+        log.add(null, "shop.example", 443, true, "Owner unknown", note);
+        log.flush();
+
+        ConnectionLog.Entry e = ConnectionLog.parse(newLog().lines().get(0));
+        assertEquals("", e.appKey);
+        assertEquals("172.217.116.4", e.note.ip);
+        assertEquals(OwnerStatus.CLOSED, e.note.status);
+        assertEquals("org.example.chrome", e.note.hintKey);
+        assertEquals("Chrome", e.note.hintLabel);
+    }
+
+    @Test
+    void aLineWrittenByAnOlderVersionStillReadsAndIsRewrittenWithEmptyNotes() throws IOException {
+        String old = "12-03 10:00:00\tBLOCKED\ta.example:443\tx2\tOwner unknown\t\t";
+        Files.write(new File(dir, "connlog.txt").toPath(), (old + "\n").getBytes(StandardCharsets.UTF_8));
+
+        ConnectionLog log = newLog();
+        ConnectionLog.Entry e = ConnectionLog.parse(log.lines().get(0));
+        assertEquals(2, e.count);
+        assertEquals(ConnectionLog.Note.NONE.ip, e.note.ip);
+        assertNull(e.note.status);
+        assertEquals("", e.note.hintKey);
+    }
+
+    @Test
+    void flowsThatDifferOnlyInTheirStatusOrHintAreNotMerged() {
+        ConnectionLog log = newLog();
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.CLOSED, "", ""));
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.ROOT, "", ""));
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.ROOT, "k", "K"));
+
+        assertEquals(3, log.lines().size());
+    }
+
+    @Test
+    void aNoteCannotBreakTheLineFormat() {
+        ConnectionLog log = newLog();
+        ConnectionLog.Note note = new ConnectionLog.Note("1.2.3.4\n\t", OwnerStatus.FAILED, "k\t\r", "Evil\tApp\n");
+        log.add(null, "a.example", 443, true, "Owner unknown", note);
+
+        List<String> lines = log.lines();
+        assertEquals(1, lines.size());
+        assertEquals(11, lines.get(0).split("\t", -1).length);
+        assertEquals("Evil\tApp\n".replaceAll("[\\p{Cc}\\p{Cf}]", " ").trim(), ConnectionLog.parse(lines.get(0)).note.hintLabel);
+    }
 }

@@ -24,6 +24,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.bridge.filt3r.core.util.ConnectionLog;
+import com.bridge.filt3r.core.util.OwnerStatus;
 import com.bridge.filt3r.core.util.QueryLog;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -97,13 +98,14 @@ public class QueryLogPanel extends LinearLayout {
         final String key; // the app's package name; null when unknown
         final String reason; // why a connection was refused; null otherwise
         final int count; // how many flows a connection line merged; 0 for a DNS query
+        final ConnectionLog.Entry conn; // the parsed connection line, for its detail; null for a DNS query
 
         Entry(String time, boolean blocked, String host, String app, boolean removed, String summary) {
-            this(time, blocked, host, app, removed, summary, null, null, 0);
+            this(time, blocked, host, app, removed, summary, null, null, 0, null);
         }
 
         Entry(String time, boolean blocked, String host, String app, boolean removed, String summary,
-                String key, String reason, int count) {
+                String key, String reason, int count, ConnectionLog.Entry conn) {
             this.time = time;
             this.blocked = blocked;
             this.host = host;
@@ -113,6 +115,7 @@ public class QueryLogPanel extends LinearLayout {
             this.key = key;
             this.reason = reason;
             this.count = count;
+            this.conn = conn;
         }
     }
 
@@ -514,21 +517,55 @@ public class QueryLogPanel extends LinearLayout {
     /** What one connection line says, in words, with the package name the app is saved under. */
     private void showConnectionDetail(Entry e) {
         Context context = getContext();
+        ConnectionLog.Entry c = e.conn;
         StringBuilder text = new StringBuilder();
+        boolean named = c != null && !c.note.ip.isEmpty(); // the line shows a name; the address is kept apart
+        if (named) {
+            text.append(context.getString(R.string.qlog_detail_name, c.dest)).append('\n')
+                    .append(context.getString(R.string.qlog_detail_address,
+                            (c.note.ip.indexOf(':') >= 0 ? "[" + c.note.ip + "]" : c.note.ip) + ":" + c.port)).append('\n');
+        }
         text.append(context.getString(R.string.qlog_detail_app, appText(context, e)));
         if (e.key != null) {
             text.append('\n').append(context.getString(R.string.qlog_detail_package, e.key));
+        }
+        if (c != null && c.note.status != null) {
+            text.append('\n').append(context.getString(ownerStatusText(c.note.status)));
+        }
+        boolean guessed = c != null && !c.note.hintLabel.isEmpty();
+        if (guessed) {
+            text.append('\n').append(context.getString(R.string.qlog_detail_hint, c.note.hintLabel));
         }
         text.append('\n').append(context.getString(e.blocked ? R.string.qlog_blocked : R.string.qlog_allowed));
         if (e.reason != null) {
             text.append('\n').append(context.getString(R.string.qlog_detail_reason, e.reason));
         }
         text.append('\n').append(e.time);
+        if (named) {
+            text.append("\n\n").append(context.getString(R.string.qlog_detail_name_note));
+        }
+        if (guessed) {
+            text.append(named ? "\n" : "\n\n").append(context.getString(R.string.qlog_detail_hint_note));
+        }
         Dialogs.builder(context)
                 .setTitle(e.count > 1 ? context.getString(R.string.qlog_host_count, e.host, e.count) : e.host)
                 .setMessage(text.toString())
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
+    }
+
+    /** The words for why Android could not name the app. */
+    private static int ownerStatusText(OwnerStatus status) {
+        switch (status) {
+            case CLOSED:
+                return R.string.qlog_owner_closed;
+            case ROOT:
+                return R.string.qlog_owner_root;
+            case NO_SOCKET:
+                return R.string.qlog_owner_no_socket;
+            default:
+                return R.string.qlog_owner_failed;
+        }
     }
 
     /** Every name once, most asked first, with how many times it was blocked and allowed. */
@@ -560,7 +597,7 @@ public class QueryLogPanel extends LinearLayout {
     private static Entry parse(String line, Set<String> removed) {
         QueryLog.Entry e = QueryLog.parse(line);
         return e == null ? null : new Entry(e.time, e.blocked, e.host, e.app,
-                e.key != null && removed.contains(e.key), null, e.key, e.reason, 0);
+                e.key != null && removed.contains(e.key), null, e.key, e.reason, 0, null);
     }
 
     /** A connection line as a panel row; null for a line that does not fit. */
@@ -572,7 +609,7 @@ public class QueryLogPanel extends LinearLayout {
         String target = (e.dest.indexOf(':') >= 0 ? "[" + e.dest + "]" : e.dest) + ":" + e.port;
         boolean known = !e.appKey.isEmpty();
         return new Entry(e.time, e.blocked, target, e.label.isEmpty() ? null : e.label,
-                known && removed.contains(e.appKey), null, known ? e.appKey : null, e.reason, e.count);
+                known && removed.contains(e.appKey), null, known ? e.appKey : null, e.reason, e.count, e);
     }
 
     private MaterialButton chip(Context context, String text, int icon) {

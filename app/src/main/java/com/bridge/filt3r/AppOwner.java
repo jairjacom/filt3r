@@ -8,6 +8,7 @@ import android.system.OsConstants;
 
 import com.bridge.filt3r.core.socks.AppSocket;
 import com.bridge.filt3r.core.util.AppId;
+import com.bridge.filt3r.core.util.OwnerStatus;
 
 import java.net.InetSocketAddress;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +26,25 @@ final class AppOwner {
         this.context = context;
     }
 
+    /** The outcome of one lookup: the app, or why there is none. */
+    static final class Result {
+        final AppId app; // null when unknown
+        final OwnerStatus status; // null when app is known
+
+        private Result(AppId app, OwnerStatus status) {
+            this.app = app;
+            this.status = status;
+        }
+
+        static Result known(AppId app) {
+            return new Result(app, null);
+        }
+
+        static Result unknown(OwnerStatus status) {
+            return new Result(null, status);
+        }
+    }
+
     /**
      * The app for the socket, or null when hev named no app, or the socket is already closed
      * (browsers cancel lookups, so some DNS queries have no owner).
@@ -32,17 +52,22 @@ final class AppOwner {
      * @param remote the far end of the flow: the virtual DNS address for a DNS query
      */
     AppId owner(AppSocket client, InetSocketAddress remote) {
+        return lookup(client, remote).app;
+    }
+
+    /** Like {@link #owner}, but an unknown owner says why. */
+    Result lookup(AppSocket client, InetSocketAddress remote) {
         if (client == null) {
-            return null;
+            return Result.unknown(OwnerStatus.NO_SOCKET);
         }
         try {
             InetSocketAddress local = new InetSocketAddress(client.ip(), client.port());
             int protocol = client.proto() == AppSocket.Proto.TCP ? OsConstants.IPPROTO_TCP : OsConstants.IPPROTO_UDP;
             ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
             int uid = cm.getConnectionOwnerUid(protocol, local, remote);
-            return uid < 0 ? null : appId(uid);
+            return uid < 0 ? Result.unknown(OwnerStatus.CLOSED) : Result.known(appId(uid));
         } catch (RuntimeException e) {
-            return null;
+            return Result.unknown(OwnerStatus.FAILED);
         }
     }
 

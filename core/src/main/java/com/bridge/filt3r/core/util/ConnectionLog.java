@@ -18,8 +18,10 @@ import java.util.function.LongSupplier;
 
 /**
  * A plain-text log of TCP connections, one line per flow, tab separated:
- * "MM-dd HH:mm:ss, ALLOWED|BLOCKED, dest:port, xN, reason, app key, app label". An IPv6 destination
- * is written in brackets. A flow with the same app, destination, port, verdict and reason as a line
+ * "MM-dd HH:mm:ss, ALLOWED|BLOCKED, dest:port, xN, reason, app key, app label, address, owner status, hint key,
+ * hint label". The last four fields (see {@link Note}) are optional: a line from an older version has only the
+ * first seven and still reads. An IPv6 destination
+ * is written in brackets. A flow with the same app, destination, port, verdict, reason and note as a line
  * seen in the last {@value #MERGE_WINDOW_MS} ms is merged into that line. The last {@value #MAX_LINES}
  * lines are kept in memory and in one private file. A merge changes a line that is already there, so
  * the file is rewritten whole (to a temp file, then renamed) at most every {@value #WRITE_INTERVAL_MS}
@@ -59,15 +61,17 @@ public final class ConnectionLog {
         final String verdictAndTarget; // "ALLOWED<TAB>dest:port"
         final String reason;
         final String app; // "key<TAB>label"
+        final String note; // "address<TAB>status<TAB>hint key<TAB>hint label"
         final String savedTime; // null for a row of this run
         long lastMs;
         int count = 1;
 
-        Row(String key, String verdictAndTarget, String reason, String app, long lastMs, String savedTime) {
+        Row(String key, String verdictAndTarget, String reason, String app, String note, long lastMs, String savedTime) {
             this.key = key;
             this.verdictAndTarget = verdictAndTarget;
             this.reason = reason;
             this.app = app;
+            this.note = note;
             this.lastMs = lastMs;
             this.savedTime = savedTime;
         }
@@ -83,9 +87,10 @@ public final class ConnectionLog {
         public final String reason; // null when the line has none
         public final String appKey; // empty when the owner was unknown
         public final String label; // empty when the owner was unknown
+        public final Note note; // {@link Note#NONE} for a line from an older version
 
         Entry(String time, boolean blocked, String dest, int port, int count, String reason,
-                String appKey, String label) {
+                String appKey, String label, Note note) {
             this.time = time;
             this.blocked = blocked;
             this.dest = dest;
@@ -94,13 +99,43 @@ public final class ConnectionLog {
             this.reason = reason;
             this.appKey = appKey;
             this.label = label;
+            this.note = note;
+        }
+    }
+
+    /**
+     * What a line says beyond who and where. All of it is for display; none of it was ever used to allow or refuse.
+     * <ul>
+     * <li>{@code ip}: the address, when the line shows a name instead; empty otherwise.</li>
+     * <li>{@code status}: why the owner is unknown; null when the owner is known (or the line is from an older version).</li>
+     * <li>{@code hintKey}, {@code hintLabel}: the one app that lately looked up this address, when the owner is
+     * unknown; empty otherwise. A guess.</li>
+     * </ul>
+     */
+    public static final class Note {
+        public static final Note NONE = new Note("", null, "", "");
+
+        public final String ip;
+        public final OwnerStatus status;
+        public final String hintKey;
+        public final String hintLabel;
+
+        public Note(String ip, OwnerStatus status, String hintKey, String hintLabel) {
+            this.ip = ip == null ? "" : clean(ip);
+            this.status = status;
+            this.hintKey = hintKey == null ? "" : clean(hintKey);
+            this.hintLabel = hintLabel == null ? "" : clean(hintLabel);
+        }
+
+        String encode() {
+            return ip + "\t" + (status == null ? "" : status.code()) + "\t" + hintKey + "\t" + hintLabel;
         }
     }
 
     /** A line written by {@link #add} -> Entry; null for a line that does not fit. */
     public static Entry parse(String line) {
         String[] f = line.split("\t", -1);
-        if (f.length != 7 || !(f[1].equals("ALLOWED") || f[1].equals("BLOCKED")) || !f[3].startsWith("x")) {
+        if ((f.length != 7 && f.length != 11) || !(f[1].equals("ALLOWED") || f[1].equals("BLOCKED")) || !f[3].startsWith("x")) {
             return null;
         }
         int colon = f[2].lastIndexOf(':');
@@ -113,7 +148,8 @@ public final class ConnectionLog {
                 dest = dest.substring(1, dest.length() - 1);
             }
             return new Entry(f[0], f[1].equals("BLOCKED"), dest, Integer.parseInt(f[2].substring(colon + 1)),
-                    Integer.parseInt(f[3].substring(1)), f[4].isEmpty() ? null : f[4], f[5], f[6]);
+                    Integer.parseInt(f[3].substring(1)), f[4].isEmpty() ? null : f[4], f[5], f[6],
+                    f.length == 11 ? new Note(f[7], OwnerStatus.fromCode(f[8]), f[9], f[10]) : Note.NONE);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -125,8 +161,9 @@ public final class ConnectionLog {
      * @param app the owner, or null when unknown
      * @param dest a host name or an IP literal
      * @param reason why it was refused; null when allowed
+     * @param note the address, owner status and app hint to keep with the line
      */
-    public synchronized void add(AppId app, String dest, int port, boolean blocked, String reason) {
+    public synchronized void add(AppId app, String dest, int port, boolean blocked, String reason, Note note) {
         if (!enabled.getAsBoolean()) {
             return;
         }
@@ -135,14 +172,15 @@ public final class ConnectionLog {
         String verdictAndTarget = (blocked ? "BLOCKED" : "ALLOWED") + "\t" + shown + ":" + port;
         String why = reason == null ? "" : clean(reason);
         String who = app == null ? "\t" : app.key() + "\t" + app.label();
-        String key = verdictAndTarget + "\t" + why + "\t" + who;
+        String extra = note.encode();
+        String key = verdictAndTarget + "\t" + why + "\t" + who + "\t" + extra;
         Row row = latest.get(key);
         if (row != null && nowMs - row.lastMs <= MERGE_WINDOW_MS) {
             rows.remove(row);
             row.count++;
             row.lastMs = nowMs;
         } else {
-            row = new Row(key, verdictAndTarget, why, who, nowMs, null);
+            row = new Row(key, verdictAndTarget, why, who, extra, nowMs, null);
             latest.put(key, row);
         }
         rows.add(row);
@@ -190,7 +228,7 @@ public final class ConnectionLog {
 
     private String line(Row r) {
         String t = r.savedTime != null ? r.savedTime : time.format(new Date(r.lastMs));
-        return t + "\t" + r.verdictAndTarget + "\tx" + r.count + "\t" + r.reason + "\t" + r.app;
+        return t + "\t" + r.verdictAndTarget + "\tx" + r.count + "\t" + r.reason + "\t" + r.app + "\t" + r.note;
     }
 
     private void write(long nowMs) {
@@ -221,7 +259,8 @@ public final class ConnectionLog {
                     continue;
                 }
                 String[] f = saved.split("\t", -1);
-                Row row = new Row(saved, f[1] + "\t" + f[2], f[4], f[5] + "\t" + f[6], 0, f[0]);
+                Row row = new Row(saved, f[1] + "\t" + f[2], f[4], f[5] + "\t" + f[6],
+                        f.length == 11 ? f[7] + "\t" + f[8] + "\t" + f[9] + "\t" + f[10] : Note.NONE.encode(), 0, f[0]);
                 row.count = e.count;
                 rows.add(row);
             }
@@ -233,7 +272,7 @@ public final class ConnectionLog {
         }
     }
 
-    /** Names and reasons come from outside: control and format characters become spaces so a line stays one line of seven fields. */
+    /** Names and reasons come from outside: control and format characters become spaces so a line stays one line of eleven fields. */
     private static String clean(String text) {
         return text.replaceAll("[\\p{Cc}\\p{Cf}]", " ").trim();
     }
