@@ -150,6 +150,7 @@ public class Filt3rVpnService extends VpnService {
     static final String ACTION_PAUSE = "com.bridge.filt3r.PAUSE";
     static final String ACTION_RESUME = "com.bridge.filt3r.RESUME";
     static final String EXTRA_MINUTES = "minutes";
+    static final String EXTRA_FROM_BOOT = "from_boot";
     static final int NOTIFICATION_PAUSE_MINUTES = 15;
     private static final String CHANNEL_ID = "tunnel";
     private static final int NOTIFICATION_ID = 1;
@@ -250,6 +251,7 @@ public class Filt3rVpnService extends VpnService {
     private volatile NodeTester.Round searchRound;       // the start search's running round, until the runtime owns it; reset by stopEverything
     private volatile HttpsFetcher filterFetcher;         // filter-list downloads through the node
     private volatile boolean starting;
+    private volatile boolean fromBoot;   // this start came from the boot receiver; set at each real start, so a later restart or connect clears it
     private volatile ScheduledExecutorService maintenance;
     private volatile NodeManager nodes;
     private volatile NodeTester nodeTester;
@@ -289,11 +291,12 @@ public class Filt3rVpnService extends VpnService {
         if (intent == null && prepare(this) != null) {
             // Restarted by the system after the process died, but VPN consent has gone (another VPN
             // app took over): there is nothing to start, and trying would fail again and again.
+            new Settings(this).setWantsRunning(false); // consent has gone because another VPN app took over: do not report it as a failed reconnect at boot
             stopSelf();
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
-            new Settings(this).setWasRunning(false); // the user disconnected: a reboot must not bring it back
+            new Settings(this).setWantsRunning(false); // the user disconnected: a reboot must not bring it back
             shutdown(TunnelState.State.STOPPED);
             return START_NOT_STICKY;
         }
@@ -329,8 +332,9 @@ public class Filt3rVpnService extends VpnService {
         startForeground(NOTIFICATION_ID, buildNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
         TunnelState.set(TunnelState.State.STARTING);
-        new Settings(this).setWasRunning(true);
-        getSystemService(NotificationManager.class).cancel(BootReceiver.NOTIFICATION_ID); // a "did not reconnect" notice is stale now
+        new Settings(this).setWantsRunning(true);
+        fromBoot = intent != null && intent.getBooleanExtra(EXTRA_FROM_BOOT, false);
+        BootReceiver.cancelNotice(this); // a "did not reconnect" notice is stale now
         starting = true;
         StartScope startScope = scope;
         worker.execute(() -> startTunnel(startScope));
@@ -648,6 +652,9 @@ public class Filt3rVpnService extends VpnService {
                     if (heldTun != null && new Settings(this).failureMode() == FailureMode.FAIL_CLOSED) {
                         blockAfterFailedRestart();
                     } else {
+                        if (fromBoot) {
+                            BootReceiver.notifyNotReconnected(this); // the boot start began but found no node (often: no network yet)
+                        }
                         shutdown(TunnelState.State.FAILED);
                     }
                 });
@@ -1593,7 +1600,7 @@ public class Filt3rVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
-        new Settings(this).setWasRunning(false); // another VPN app took over on purpose: do not take it back at boot
+        new Settings(this).setWantsRunning(false); // another VPN app took over on purpose: do not take it back at boot
         shutdown(TunnelState.State.STOPPED);
     }
 

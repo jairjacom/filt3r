@@ -2,6 +2,7 @@ package com.bridge.filt3r;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
@@ -93,6 +94,14 @@ public class MainActivity extends Activity
     private boolean exportConnections;
     private java.util.function.Consumer<Boolean> exportDone;
     static final String ACTION_CONNECT = "com.bridge.filt3r.action.CONNECT";
+
+    /** What our own notifications, tile and widget send to open the app and connect: carries the install key. */
+    static Intent connectIntent(Context ctx) {
+        return IntentGuard.attachKey(ctx, new Intent(ACTION_CONNECT)
+                .setClass(ctx, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
     static final String ACTION_DISCONNECT = "com.bridge.filt3r.action.DISCONNECT";
     static final String ACTION_AUTOMATION_CONNECT = "com.bridge.filt3r.action.AUTOMATION_CONNECT";
     static final String ACTION_AUTOMATION_DISCONNECT = "com.bridge.filt3r.action.AUTOMATION_DISCONNECT";

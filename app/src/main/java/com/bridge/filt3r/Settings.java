@@ -61,7 +61,7 @@ final class Settings {
     private static final String KEY_FAILURE_MODE = "failure_mode";
     private static final String KEY_QUERY_LOG = "query_log";
     private static final String KEY_RESTART_AFTER_BOOT = "restart_after_boot";
-    private static final String KEY_WAS_RUNNING = "was_running";
+    private static final String KEY_WANTS_RUNNING = "wants_running";
     private static final String KEY_NODE_HISTORY = "node_history";
     private static final String KEY_EXEMPT_APPS = "exempt_apps";
     private static final String KEY_APP_RULES = "app_rules";
@@ -204,12 +204,12 @@ final class Settings {
      * takes over. A reboot, a crash or Android ending the app leaves it set, so it means "the VPN was meant to be on".
      * Not part of settings backups.
      */
-    boolean wasRunning() {
-        return prefs.getBoolean(KEY_WAS_RUNNING, false);
+    boolean wantsRunning() {
+        return prefs.getBoolean(KEY_WANTS_RUNNING, false);
     }
 
-    void setWasRunning(boolean on) {
-        prefs.edit().putBoolean(KEY_WAS_RUNNING, on).apply();
+    void setWantsRunning(boolean on) {
+        prefs.edit().putBoolean(KEY_WANTS_RUNNING, on).apply();
     }
 
     /** Key of the pinned node (see NodeManager.keyOf), or null. Applies once that node has answered a test. */

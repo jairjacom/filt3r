@@ -53,9 +53,7 @@ public class Filt3rTileService extends TileService implements TunnelState.Listen
     }
 
     private void openApp() {
-        Intent open = IntentGuard.attachKey(this, new Intent(MainActivity.ACTION_CONNECT)
-                .setClass(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Intent open = MainActivity.connectIntent(this);
         startActivityAndCollapse(PendingIntent.getActivity(
                 this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
     }

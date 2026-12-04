@@ -12,12 +12,12 @@ import android.net.VpnService;
 
 /**
  * Starts the VPN again after the phone restarts, when the user switched "Re-start filt3r" on and the VPN was
- * running before. If it cannot start (VPN permission gone, or Android refuses a start from here), a notification
- * says so, so the phone never looks protected when it is not.
+ * wanted before. If it cannot start (VPN permission gone, Android refuses a start from here, or the service
+ * starts but finds no node), a notification says so, so the phone never looks protected when it is not.
  */
 public class BootReceiver extends BroadcastReceiver {
 
-    static final int NOTIFICATION_ID = 2;
+    private static final int NOTIFICATION_ID = 2;
     private static final String CHANNEL_ID = "reconnect";
 
     @Override
@@ -26,7 +26,7 @@ public class BootReceiver extends BroadcastReceiver {
             return;
         }
         Settings settings = new Settings(context);
-        if (!settings.restartAfterBoot() || !settings.wasRunning()) {
+        if (!settings.restartAfterBoot() || !settings.wantsRunning()) {
             return;
         }
         if (VpnService.prepare(context) != null) {
@@ -35,21 +35,19 @@ public class BootReceiver extends BroadcastReceiver {
         }
         try {
             // A second start while Android's own Always-on VPN is starting the service is ignored by the service.
-            context.startForegroundService(new Intent(context, Filt3rVpnService.class));
+            context.startForegroundService(new Intent(context, Filt3rVpnService.class)
+                    .putExtra(Filt3rVpnService.EXTRA_FROM_BOOT, true));
         } catch (ForegroundServiceStartNotAllowedException e) {
             notifyNotReconnected(context);
         }
     }
 
-    private static void notifyNotReconnected(Context context) {
+    /** Tells the user the VPN is not back; tapping it opens the app and connects, asking for VPN permission if it must. */
+    static void notifyNotReconnected(Context context) {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(
                 CHANNEL_ID, context.getString(R.string.boot_reconnect_channel), NotificationManager.IMPORTANCE_HIGH));
-        // The same intent as the tile's: the app opens and connects, asking for VPN permission if it must.
-        Intent open = IntentGuard.attachKey(context, new Intent(MainActivity.ACTION_CONNECT)
-                .setClass(context, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        PendingIntent tap = PendingIntent.getActivity(context, 0, open,
+        PendingIntent tap = PendingIntent.getActivity(context, 0, MainActivity.connectIntent(context),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(NOTIFICATION_ID, new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_tile)
@@ -59,5 +57,10 @@ public class BootReceiver extends BroadcastReceiver {
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .build());
+    }
+
+    /** Removes the notice above once a start is under way. */
+    static void cancelNotice(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
     }
 }
