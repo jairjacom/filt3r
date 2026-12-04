@@ -66,7 +66,6 @@ import com.bridge.filt3r.core.util.ConnectionLog;
 import com.bridge.filt3r.core.util.DnsAnswers;
 import com.bridge.filt3r.core.util.ExecutionEnvironment;
 import com.bridge.filt3r.core.util.NameCache;
-import com.bridge.filt3r.core.util.OwnerStatus;
 import com.bridge.filt3r.core.util.QueryLog;
 import com.bridge.filt3r.core.util.StartScope;
 
