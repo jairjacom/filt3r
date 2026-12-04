@@ -18,6 +18,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 import com.google.android.material.snackbar.Snackbar;
 
+import com.bridge.filt3r.core.nodes.NodeText;
 import com.bridge.filt3r.Effects;
 import com.bridge.filt3r.R;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -523,7 +524,7 @@ public class QueryLogPanel extends LinearLayout {
         if (named) {
             text.append(context.getString(R.string.qlog_detail_name, c.dest)).append('\n')
                     .append(context.getString(R.string.qlog_detail_address,
-                            (c.note.ip.indexOf(':') >= 0 ? "[" + c.note.ip + "]" : c.note.ip) + ":" + c.port)).append('\n');
+                            NodeText.linkHost(c.note.ip) + ":" + c.port)).append('\n');
         }
         text.append(context.getString(R.string.qlog_detail_app, appText(context, e)));
         if (e.key != null) {
@@ -606,7 +607,7 @@ public class QueryLogPanel extends LinearLayout {
         if (e == null) {
             return null;
         }
-        String target = (e.dest.indexOf(':') >= 0 ? "[" + e.dest + "]" : e.dest) + ":" + e.port;
+        String target = NodeText.linkHost(e.dest) + ":" + e.port;
         boolean known = !e.appKey.isEmpty();
         return new Entry(e.time, e.blocked, target, e.label.isEmpty() ? null : e.label,
                 known && removed.contains(e.appKey), null, known ? e.appKey : null, e.reason, e.count, e);

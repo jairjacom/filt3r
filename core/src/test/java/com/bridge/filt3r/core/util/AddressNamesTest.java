@@ -93,6 +93,22 @@ class AddressNamesTest {
     }
 
     @Test
+    void aDisagreementClearsTenMinutesAfterItHappenedEvenWhileTheAddressIsStillAsked() {
+        names.note(IP, "x.example", "a", "A");
+        now.set(300_000);
+        names.note(IP, "y.example", "b", "B"); // the disagreement
+        now.set(899_999);
+        names.note(IP, "y.example", "b", "B");
+        assertNull(names.find(IP)); // still inside its ten minutes
+
+        now.set(900_000);
+        names.note(IP, "y.example", "b", "B");
+        AddressNames.Hint hint = names.find(IP);
+        assertEquals("y.example", hint.name);
+        assertEquals("b", hint.appKey);
+    }
+
+    @Test
     void atTwoThousandAddressesTheLongestUnansweredOneGoesFirst() {
         for (int i = 0; i < 2000; i++) {
             names.note("ip" + i, "name" + i, "a", "A");

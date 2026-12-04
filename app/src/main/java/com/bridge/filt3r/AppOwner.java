@@ -43,6 +43,14 @@ final class AppOwner {
         static Result unknown(OwnerStatus status) {
             return new Result(null, status);
         }
+
+        /**
+         * A TCP socket that Android gives to uid 0 is an orphan, so its owner is unknown (ADR 0008). UDP keeps uid 0:
+         * a closed UDP socket gives no uid at all, so root there is a real process.
+         */
+        Result forTcp() {
+            return app != null && app.uid() == 0 ? unknown(OwnerStatus.ROOT) : this;
+        }
     }
 
     /**

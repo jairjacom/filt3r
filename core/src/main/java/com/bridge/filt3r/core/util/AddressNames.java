@@ -10,12 +10,14 @@ import java.util.function.LongSupplier;
  * owner (or an owner with no name of its own) can still be shown by name and with a guess at the app.
  * Unlike {@link NameCache} it does not care who asked, so it only speaks when its memory is unambiguous:
  * if two different names, or two different apps, were answered for the same IP within the last
- * {@value #TTL_MS} ms, that part is left out. The result is a display hint and never decides anything.
+ * {@value #TTL_MS} ms, that part is left out until the disagreement is that old. The result is a display
+ * hint and never decides anything.
  */
 public final class AddressNames {
 
     private static final long TTL_MS = 600_000;
     private static final int MAX_ENTRIES = 2000;
+    private static final long NEVER = Long.MIN_VALUE / 2; // far enough in the past that "within TTL_MS" is false
 
     /** What the memory says about one IP. A part that is missing or ambiguous is null. */
     public static final class Hint {
@@ -31,11 +33,11 @@ public final class AddressNames {
     }
 
     private static final class Slot {
-        String name;
-        boolean nameAmbiguous;
-        String appKey;
+        String name; // the newest answer
+        long nameConflictMs = NEVER; // when a different name was last answered
+        String appKey; // the newest app that asked; null until one with a known owner did
         String appLabel;
-        boolean appAmbiguous;
+        long appConflictMs = NEVER; // when a different app last asked
         long resolvedMs;
     }
 
@@ -61,18 +63,16 @@ public final class AddressNames {
         }
         if (slot == null) {
             slot = new Slot();
-            slot.name = name;
         } else if (!slot.name.equals(name)) {
-            slot.name = name;
-            slot.nameAmbiguous = true;
+            slot.nameConflictMs = now;
         }
+        slot.name = name;
         if (appKey != null) {
-            if (slot.appKey == null) {
-                slot.appKey = appKey;
-                slot.appLabel = appLabel;
-            } else if (!slot.appKey.equals(appKey)) {
-                slot.appAmbiguous = true;
+            if (slot.appKey != null && !slot.appKey.equals(appKey)) {
+                slot.appConflictMs = now;
             }
+            slot.appKey = appKey;
+            slot.appLabel = appLabel;
         }
         slot.resolvedMs = now;
         slots.put(ip, slot);
@@ -89,12 +89,13 @@ public final class AddressNames {
         if (slot == null) {
             return null;
         }
-        if (clock.getAsLong() - slot.resolvedMs >= TTL_MS) {
+        long now = clock.getAsLong();
+        if (now - slot.resolvedMs >= TTL_MS) {
             slots.remove(ip);
             return null;
         }
-        String name = slot.nameAmbiguous ? null : slot.name;
-        String key = slot.appAmbiguous ? null : slot.appKey;
+        String name = now - slot.nameConflictMs < TTL_MS ? null : slot.name;
+        String key = slot.appKey == null || now - slot.appConflictMs < TTL_MS ? null : slot.appKey;
         if (name == null && key == null) {
             return null;
         }

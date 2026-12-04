@@ -1,5 +1,7 @@
 package com.bridge.filt3r.core.util;
 
+import com.bridge.filt3r.core.nodes.NodeText;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +33,8 @@ import java.util.function.LongSupplier;
 public final class ConnectionLog {
 
     public static final int MAX_LINES = 1000;
+    private static final int OLD_FIELD_COUNT = 7;   // a line from before the note
+    private static final int FIELD_COUNT = 11;      // a line with the note
     private static final long MERGE_WINDOW_MS = 30_000;
     private static final long WRITE_INTERVAL_MS = 5_000;
 
@@ -61,7 +65,7 @@ public final class ConnectionLog {
         final String verdictAndTarget; // "ALLOWED<TAB>dest:port"
         final String reason;
         final String app; // "key<TAB>label"
-        final String note; // "address<TAB>status<TAB>hint key<TAB>hint label"
+        String note; // "address<TAB>status<TAB>hint key<TAB>hint label" of the newest flow merged into this row
         final String savedTime; // null for a row of this run
         long lastMs;
         int count = 1;
@@ -130,12 +134,17 @@ public final class ConnectionLog {
         String encode() {
             return ip + "\t" + (status == null ? "" : status.code()) + "\t" + hintKey + "\t" + hintLabel;
         }
+
+        /** What two flows must share to be one line; the address is left out, so a name on a rotating address still merges. */
+        String mergeKey() {
+            return (status == null ? "" : status.code()) + "\t" + hintKey + "\t" + hintLabel;
+        }
     }
 
     /** A line written by {@link #add} -> Entry; null for a line that does not fit. */
     public static Entry parse(String line) {
         String[] f = line.split("\t", -1);
-        if ((f.length != 7 && f.length != 11) || !(f[1].equals("ALLOWED") || f[1].equals("BLOCKED")) || !f[3].startsWith("x")) {
+        if ((f.length != OLD_FIELD_COUNT && f.length != FIELD_COUNT) || !(f[1].equals("ALLOWED") || f[1].equals("BLOCKED")) || !f[3].startsWith("x")) {
             return null;
         }
         int colon = f[2].lastIndexOf(':');
@@ -149,7 +158,7 @@ public final class ConnectionLog {
             }
             return new Entry(f[0], f[1].equals("BLOCKED"), dest, Integer.parseInt(f[2].substring(colon + 1)),
                     Integer.parseInt(f[3].substring(1)), f[4].isEmpty() ? null : f[4], f[5], f[6],
-                    f.length == 11 ? new Note(f[7], OwnerStatus.fromCode(f[8]), f[9], f[10]) : Note.NONE);
+                    f.length == FIELD_COUNT ? new Note(f[7], OwnerStatus.fromCode(f[8]), f[9], f[10]) : Note.NONE);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -168,17 +177,18 @@ public final class ConnectionLog {
             return;
         }
         long nowMs = clock.getAsLong();
-        String shown = dest.indexOf(':') >= 0 ? "[" + clean(dest) + "]" : clean(dest);
+        String shown = NodeText.linkHost(clean(dest));
         String verdictAndTarget = (blocked ? "BLOCKED" : "ALLOWED") + "\t" + shown + ":" + port;
         String why = reason == null ? "" : clean(reason);
         String who = app == null ? "\t" : app.key() + "\t" + app.label();
         String extra = note.encode();
-        String key = verdictAndTarget + "\t" + why + "\t" + who + "\t" + extra;
+        String key = verdictAndTarget + "\t" + why + "\t" + who + "\t" + note.mergeKey();
         Row row = latest.get(key);
         if (row != null && nowMs - row.lastMs <= MERGE_WINDOW_MS) {
             rows.remove(row);
             row.count++;
             row.lastMs = nowMs;
+            row.note = extra;
         } else {
             row = new Row(key, verdictAndTarget, why, who, extra, nowMs, null);
             latest.put(key, row);
@@ -259,8 +269,7 @@ public final class ConnectionLog {
                     continue;
                 }
                 String[] f = saved.split("\t", -1);
-                Row row = new Row(saved, f[1] + "\t" + f[2], f[4], f[5] + "\t" + f[6],
-                        f.length == 11 ? f[7] + "\t" + f[8] + "\t" + f[9] + "\t" + f[10] : Note.NONE.encode(), 0, f[0]);
+                Row row = new Row(saved, f[1] + "\t" + f[2], f[4], f[5] + "\t" + f[6], e.note.encode(), 0, f[0]);
                 row.count = e.count;
                 rows.add(row);
             }

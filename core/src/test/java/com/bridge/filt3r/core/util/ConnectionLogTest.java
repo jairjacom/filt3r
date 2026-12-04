@@ -235,7 +235,7 @@ class ConnectionLogTest {
     }
 
     @Test
-    void aLineWrittenByAnOlderVersionStillReadsAndIsRewrittenWithEmptyNotes() throws IOException {
+    void aLineWrittenByAnOlderVersionStillReadsAndIsRewrittenWithEmptyNotesWhenTheFileIsNextWritten() throws IOException {
         String old = "12-03 10:00:00\tBLOCKED\ta.example:443\tx2\tOwner unknown\t\t";
         Files.write(new File(dir, "connlog.txt").toPath(), (old + "\n").getBytes(StandardCharsets.UTF_8));
 
@@ -245,6 +245,22 @@ class ConnectionLogTest {
         assertEquals(ConnectionLog.Note.NONE.ip, e.note.ip);
         assertNull(e.note.status);
         assertEquals("", e.note.hintKey);
+
+        log.add(CHROME, "b.example", 443, false, null, ConnectionLog.Note.NONE); // the next write rewrites the whole file
+        log.flush();
+        assertEquals(11, fileLines().get(0).split("\t", -1).length);
+    }
+
+    @Test
+    void aNameOnARotatingAddressStillMergesAndShowsTheNewestAddress() {
+        ConnectionLog log = newLog();
+        log.add(CHROME, "shop.example", 443, false, null, new ConnectionLog.Note("203.0.113.7", null, "", ""));
+        log.add(CHROME, "shop.example", 443, false, null, new ConnectionLog.Note("203.0.113.8", null, "", ""));
+
+        assertEquals(1, log.lines().size());
+        ConnectionLog.Entry e = ConnectionLog.parse(log.lines().get(0));
+        assertEquals(2, e.count);
+        assertEquals("203.0.113.8", e.note.ip);
     }
 
     @Test
