@@ -199,6 +199,10 @@ public class SettingsPanel extends LinearLayout {
 
         void clearHistory();
 
+        boolean restartAfterBoot();
+
+        void setRestartAfterBoot(boolean on);
+
         boolean toolbarPinned();
 
         void setToolbarPinned(boolean pinned);
@@ -820,6 +824,9 @@ public class SettingsPanel extends LinearLayout {
             }
         });
         card.addView(alwaysOn);
+        card.addView(switchRow(context, context.getString(R.string.settings_privacy_restart_after_boot),
+                context.getString(R.string.settings_privacy_restart_after_boot_summary),
+                backend.restartAfterBoot(), backend::setRestartAfterBoot));
         card.addView(switchRow(context, context.getString(R.string.settings_privacy_history),
                 context.getString(R.string.settings_privacy_history_summary),
                 backend.historyEnabled(), backend::setHistoryEnabled));

@@ -96,6 +96,13 @@
 
     <!-- Filt3rVpnService -->
     <string name="vpn_channel_name">Tunnel status</string>
+
+    <!-- BootReceiver -->
+    <string name="boot_reconnect_channel">Reconnect after restart</string>
+    <string name="boot_reconnect_title">filt3r did not reconnect</string>
+    <string name="boot_reconnect_text">Tap to reconnect. Until then your traffic is not protected.</string>
+
+    <!-- Filt3rVpnService, continued -->
     <string name="vpn_notice_pinned_node_stopped">Pinned node %1$s stopped working; switched to the best node</string>
     <string name="vpn_notice_node_no_answer">%1$s did not answer</string>
     <string name="vpn_notice_node_switched">Switched to %1$s because %2$s stopped working</string>
