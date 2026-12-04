@@ -60,7 +60,9 @@ import com.bridge.filt3r.core.socks.FailureMode;
 import com.bridge.filt3r.core.socks.FragmentingDialer;
 import com.bridge.filt3r.core.socks.Socks5Bridge;
 import com.bridge.filt3r.core.socks.SocketProtector;
+import com.bridge.filt3r.core.util.AddressNames;
 import com.bridge.filt3r.core.util.AppId;
+import com.bridge.filt3r.core.util.ConnectionLog;
 import com.bridge.filt3r.core.util.DnsAnswers;
 import com.bridge.filt3r.core.util.ExecutionEnvironment;
 import com.bridge.filt3r.core.util.NameCache;
@@ -129,10 +131,15 @@ public class Filt3rVpnService extends VpnService {
     });
     /** Which names each app resolved lately, so a connection to an IP can be logged by name. */
     private final NameCache hostNames = new NameCache(System::currentTimeMillis);
+    /**
+     * Which name was answered for each IP, whichever app asked (in memory, ten minutes, reset with the service). It only
+     * dresses up a connection line with a name and an app guess; it never takes part in a firewall verdict (ADR 0009).
+     */
+    private final AddressNames addressNames = new AddressNames(System::currentTimeMillis);
     /** Asks Android who owns each connection, off the connect path. When it falls behind, new connections go unlogged rather than slow the tunnel. */
     private final ThreadPoolExecutor ownerLookups = newOwnerLookups();
-    /** The owner the firewall already named for a refused flow, by flow; the log reads it instead of asking again. */
-    private final ConcurrentHashMap<String, AppId> refusedOwners = new ConcurrentHashMap<>();
+    /** What the firewall already found out about the owner of a refused flow, by flow; the log reads it instead of asking again. Entries leave when their line is written; the map is cleared past 1000 entries and with the service. */
+    private final ConcurrentHashMap<String, AppOwner.Result> refusedOwners = new ConcurrentHashMap<>();
     private static final String DNS_V4 = "10.10.10.10";
     private static final InetSocketAddress DNS_REMOTE = new InetSocketAddress(InetAddresses.parseNumericAddress(DNS_V4), 53);
     static final String ACTION_REFRESH_RESOLVERS = "com.bridge.filt3r.REFRESH_RESOLVERS";
@@ -519,7 +526,9 @@ public class Filt3rVpnService extends VpnService {
                 queryApp.set(app);
                 try {
                     byte[] answer = resolver.resolve(label, query);
-                    rememberNames(app, answer);
+                    if (logging) {
+                        rememberNames(app, answer);
+                    }
                     return answer;
                 } finally {
                     queryApp.remove();
@@ -527,17 +536,15 @@ public class Filt3rVpnService extends VpnService {
             }, viaNode, direct, DNSResponsePatcher::isPaused);
             b.setConnectionGate((client, dest, port) -> {
                 boolean needsOwner = firewall.needsOwner();
-                AppId owner = needsOwner ? owners.owner(client, new InetSocketAddress(dest, port)) : null;
-                if (owner != null && owner.uid() == 0) {
-                    owner = null; // Android shows uid 0 for an orphaned TCP socket: the owner is unknown, and is logged so
-                }
+                AppOwner.Result found = needsOwner ? owners.lookup(client, new InetSocketAddress(dest, port)).forTcp() : null;
+                AppId owner = found == null ? null : found.app;
                 Verdict verdict = needsOwner ? firewallVerdict(owner) : Verdict.ALLOW;
-                if (verdict.refusal() != null && owner != null && settings.queryLogEnabled()) {
+                if (verdict.refusal() != null && found != null && settings.queryLogEnabled()) {
                     // The refused socket is closed by the time the log looks, and Android then names the wrong owner or none.
                     if (refusedOwners.size() > 1000) {
                         refusedOwners.clear();
                     }
-                    refusedOwners.put(flowKey(client, dest, port), owner);
+                    refusedOwners.put(flowKey(client, dest, port), found);
                 }
                 return verdict; // refused, or direct for an Exempt app a rule does not refuse now, or allowed
             });
@@ -2079,26 +2086,44 @@ public class Filt3rVpnService extends VpnService {
         return pool;
     }
 
-    /** Remembers the name this app was just given for these addresses. */
+    /** Remembers the name this app was just given for these addresses; an unknown owner still leaves the name behind. */
     private void rememberNames(AppId app, byte[] answer) {
-        DnsAnswers.Answer parsed = app == null ? null : DnsAnswers.parse(answer);
+        DnsAnswers.Answer parsed = DnsAnswers.parse(answer);
         if (parsed == null) {
             return;
         }
         for (InetAddress ip : parsed.addresses) {
-            hostNames.put(app.key(), ip.getHostAddress(), parsed.name);
+            String text = ip.getHostAddress();
+            if (app != null) {
+                hostNames.put(app.key(), text, parsed.name);
+            }
+            addressNames.note(text, parsed.name, app == null ? null : app.key(), app == null ? null : app.label());
         }
     }
 
-    /** Names the app, then the destination (by what that app resolved, else the IP), and writes the line. */
+    /**
+     * Names the app (or says why it is unknown), then the destination (by what that app resolved, else what any app
+     * lately got for that IP, else the IP), and writes the line. The app guess for an unknown owner is shown, never used.
+     */
     private void logConnection(AppSocket client, InetAddress dest, int port, boolean blocked, String reason) {
-        AppId app = blocked ? refusedOwners.remove(flowKey(client, dest, port)) : null;
-        if (app == null) {
-            app = owners.owner(client, new InetSocketAddress(dest, port));
+        AppOwner.Result found = blocked ? refusedOwners.remove(flowKey(client, dest, port)) : null;
+        if (found == null) {
+            found = owners.lookup(client, new InetSocketAddress(dest, port));
+            if (blocked) {
+                found = found.forTcp(); // a refused orphaned socket reads as unknown, the same as the gate decided
+            }
         }
+        AppId app = found.app;
         String ip = dest.getHostAddress();
         String name = app == null ? null : hostNames.get(app.key(), ip);
-        ConnectionLogs.get(this).add(app, name != null ? name : ip, port, blocked, reason);
+        AddressNames.Hint hint = addressNames.find(ip);
+        if (name == null && hint != null) {
+            name = hint.name;
+        }
+        boolean guess = app == null && hint != null && hint.appKey != null;
+        ConnectionLog.Note note = new ConnectionLog.Note(name != null ? ip : null, found.status,
+                guess ? hint.appKey : null, guess ? hint.appLabel : null);
+        ConnectionLogs.get(this).add(app, name != null ? name : ip, port, blocked, reason, note);
     }
 
     private static String flowKey(AppSocket client, InetAddress dest, int port) {

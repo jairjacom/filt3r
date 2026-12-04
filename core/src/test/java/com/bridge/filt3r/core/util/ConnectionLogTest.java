@@ -35,7 +35,7 @@ class ConnectionLogTest {
     @Test
     void anAllowedConnectionIsKeptAsOneLineThatParsesBack() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "example.org", 443, false, null);
+        log.add(CHROME, "example.org", 443, false, null, ConnectionLog.Note.NONE);
 
         List<String> lines = log.lines();
         assertEquals(1, lines.size());
@@ -53,11 +53,11 @@ class ConnectionLogTest {
     @Test
     void aRepeatWithinThirtySecondsRaisesTheCountAndMovesTheLineToTheEnd() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         now.set(10_000);
-        log.add(CHROME, "b.example", 443, false, null);
+        log.add(CHROME, "b.example", 443, false, null, ConnectionLog.Note.NONE);
         now.set(20_000);
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
 
         List<String> lines = log.lines();
         assertEquals(2, lines.size());
@@ -69,11 +69,11 @@ class ConnectionLogTest {
 
         // the window runs from the last sighting, so steady traffic stays one line
         now.set(49_000);
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(3, ConnectionLog.parse(log.lines().get(1)).count);
 
         now.set(80_000); // 31 s after the last sighting
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(3, log.lines().size());
         assertEquals(1, ConnectionLog.parse(log.lines().get(2)).count);
     }
@@ -82,12 +82,12 @@ class ConnectionLogTest {
     void flowsThatDifferInVerdictReasonAppOrPortAreNeverMerged() {
         AppId other = AppId.of(new String[] {"org.example.other"}, 10101, "Other", null);
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
-        log.add(CHROME, "a.example", 443, true, "IP list");
-        log.add(CHROME, "a.example", 443, true, "IPv6");
-        log.add(other, "a.example", 443, false, null);
-        log.add(CHROME, "a.example", 80, false, null);
-        log.add(null, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
+        log.add(CHROME, "a.example", 443, true, "IP list", ConnectionLog.Note.NONE);
+        log.add(CHROME, "a.example", 443, true, "IPv6", ConnectionLog.Note.NONE);
+        log.add(other, "a.example", 443, false, null, ConnectionLog.Note.NONE);
+        log.add(CHROME, "a.example", 80, false, null, ConnectionLog.Note.NONE);
+        log.add(null, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(6, log.lines().size());
     }
 
@@ -95,10 +95,10 @@ class ConnectionLogTest {
     void nothingIsKeptWhileTheSwitchIsOff() {
         enabled.set(false);
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(0, log.lines().size());
         enabled.set(true);
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(1, log.lines().size());
     }
 
@@ -106,7 +106,7 @@ class ConnectionLogTest {
     void onlyTheLastThousandLinesAreKept() {
         ConnectionLog log = newLog();
         for (int i = 0; i < 1005; i++) {
-            log.add(CHROME, "host" + i + ".example", 443, false, null);
+            log.add(CHROME, "host" + i + ".example", 443, false, null, ConnectionLog.Note.NONE);
         }
         List<String> lines = log.lines();
         assertEquals(1000, lines.size());
@@ -121,27 +121,27 @@ class ConnectionLogTest {
     @Test
     void theFileIsRewrittenAtMostEveryFiveSecondsUnlessFlushed() throws IOException {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(1, fileLines().size());
 
         now.set(1_000);
-        log.add(CHROME, "b.example", 443, false, null);
+        log.add(CHROME, "b.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(1, fileLines().size()); // too soon: kept in memory only
 
         log.flush();
         assertEquals(2, fileLines().size());
 
         now.set(7_000); // 6 s after the flush
-        log.add(CHROME, "c.example", 443, false, null);
+        log.add(CHROME, "c.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(3, fileLines().size());
     }
 
     @Test
     void aNewLogReadsBackWhatTheOldOneSavedAndSkipsDamagedLines() throws IOException {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
-        log.add(CHROME, "a.example", 443, false, null);
-        log.add(CHROME, "b.example", 443, true, "IP list");
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
+        log.add(CHROME, "b.example", 443, true, "IP list", ConnectionLog.Note.NONE);
         log.flush();
         List<String> saved = log.lines();
         Files.write(new File(dir, "connlog.txt").toPath(), "junk line\n".getBytes(StandardCharsets.UTF_8),
@@ -153,18 +153,18 @@ class ConnectionLogTest {
     @Test
     void afterARestartTheSameFlowStartsANewLine() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         log.flush();
 
         ConnectionLog restarted = newLog();
-        restarted.add(CHROME, "a.example", 443, false, null);
+        restarted.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         assertEquals(2, restarted.lines().size());
     }
 
     @Test
     void clearEmptiesTheLogAndTheFile() throws IOException {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         log.clear();
         assertEquals(0, log.lines().size());
         assertEquals(0, newLog().lines().size());
@@ -173,7 +173,7 @@ class ConnectionLogTest {
     @Test
     void aHostNameOrReasonCannotBreakTheLineFormat() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "evil\n.example\t", 443, true, "IP\tlist\r\nx");
+        log.add(CHROME, "evil\n.example\t", 443, true, "IP\tlist\r\nx", ConnectionLog.Note.NONE);
 
         List<String> lines = log.lines();
         assertEquals(1, lines.size());
@@ -186,8 +186,8 @@ class ConnectionLogTest {
     void removeAppsDropsOnlyThoseAppsLinesAndRewritesTheFile() throws IOException {
         AppId mail = AppId.of(new String[] {"org.example.mail"}, 10101, "Mail", null);
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
-        log.add(mail, "b.example", 443, true, "IP blocklist");
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
+        log.add(mail, "b.example", 443, true, "IP blocklist", ConnectionLog.Note.NONE);
         log.removeApps(java.util.Set.of("org.example.chrome"));
 
         List<String> lines = log.lines();
@@ -200,10 +200,10 @@ class ConnectionLogTest {
     @Test
     void aFlowOfARemovedAppStartsAFreshLineInsteadOfMergingIntoAGoneOne() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         log.removeApps(java.util.Set.of("org.example.chrome"));
         now.set(5_000);
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
 
         List<String> lines = log.lines();
         assertEquals(1, lines.size());
@@ -213,8 +213,75 @@ class ConnectionLogTest {
     @Test
     void removeAppsWithNoMatchingKeyKeepsEverything() {
         ConnectionLog log = newLog();
-        log.add(CHROME, "a.example", 443, false, null);
+        log.add(CHROME, "a.example", 443, false, null, ConnectionLog.Note.NONE);
         log.removeApps(java.util.Set.of("org.example.unknown"));
         assertEquals(1, log.lines().size());
+    }
+
+    @Test
+    void theAddressOwnerStatusAndHintAreKeptWithTheLineAndParseBack() throws IOException {
+        ConnectionLog log = newLog();
+        ConnectionLog.Note note = new ConnectionLog.Note("172.217.116.4", OwnerStatus.CLOSED,
+                "org.example.chrome", "Chrome");
+        log.add(null, "shop.example", 443, true, "Owner unknown", note);
+        log.flush();
+
+        ConnectionLog.Entry e = ConnectionLog.parse(newLog().lines().get(0));
+        assertEquals("", e.appKey);
+        assertEquals("172.217.116.4", e.note.ip);
+        assertEquals(OwnerStatus.CLOSED, e.note.status);
+        assertEquals("org.example.chrome", e.note.hintKey);
+        assertEquals("Chrome", e.note.hintLabel);
+    }
+
+    @Test
+    void aLineWrittenByAnOlderVersionStillReadsAndIsRewrittenWithEmptyNotesWhenTheFileIsNextWritten() throws IOException {
+        String old = "12-03 10:00:00\tBLOCKED\ta.example:443\tx2\tOwner unknown\t\t";
+        Files.write(new File(dir, "connlog.txt").toPath(), (old + "\n").getBytes(StandardCharsets.UTF_8));
+
+        ConnectionLog log = newLog();
+        ConnectionLog.Entry e = ConnectionLog.parse(log.lines().get(0));
+        assertEquals(2, e.count);
+        assertEquals(ConnectionLog.Note.NONE.ip, e.note.ip);
+        assertNull(e.note.status);
+        assertEquals("", e.note.hintKey);
+
+        log.add(CHROME, "b.example", 443, false, null, ConnectionLog.Note.NONE); // the next write rewrites the whole file
+        log.flush();
+        assertEquals(11, fileLines().get(0).split("\t", -1).length);
+    }
+
+    @Test
+    void aNameOnARotatingAddressStillMergesAndShowsTheNewestAddress() {
+        ConnectionLog log = newLog();
+        log.add(CHROME, "shop.example", 443, false, null, new ConnectionLog.Note("203.0.113.7", null, "", ""));
+        log.add(CHROME, "shop.example", 443, false, null, new ConnectionLog.Note("203.0.113.8", null, "", ""));
+
+        assertEquals(1, log.lines().size());
+        ConnectionLog.Entry e = ConnectionLog.parse(log.lines().get(0));
+        assertEquals(2, e.count);
+        assertEquals("203.0.113.8", e.note.ip);
+    }
+
+    @Test
+    void flowsThatDifferOnlyInTheirStatusOrHintAreNotMerged() {
+        ConnectionLog log = newLog();
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.CLOSED, "", ""));
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.ROOT, "", ""));
+        log.add(null, "a.example", 443, true, "Owner unknown", new ConnectionLog.Note("", OwnerStatus.ROOT, "k", "K"));
+
+        assertEquals(3, log.lines().size());
+    }
+
+    @Test
+    void aNoteCannotBreakTheLineFormat() {
+        ConnectionLog log = newLog();
+        ConnectionLog.Note note = new ConnectionLog.Note("1.2.3.4\n\t", OwnerStatus.FAILED, "k\t\r", "Evil\tApp\n");
+        log.add(null, "a.example", 443, true, "Owner unknown", note);
+
+        List<String> lines = log.lines();
+        assertEquals(1, lines.size());
+        assertEquals(11, lines.get(0).split("\t", -1).length);
+        assertEquals("Evil\tApp\n".replaceAll("[\\p{Cc}\\p{Cf}]", " ").trim(), ConnectionLog.parse(lines.get(0)).note.hintLabel);
     }
 }
