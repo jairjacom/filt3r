@@ -125,7 +125,7 @@ class NodeSweepAndSwitchTest {
     void switchIfFasterIgnoresACandidateWithTooFewSamplesOrTooSmallAGain() {
         slowCurrentFastCandidate();
         assertFalse(manager.switchIfFaster(0.8, 100, 2));   // b has one sample
-        assertFalse(manager.switchIfFaster(0.8, SLOW_MS, 1));         // the gain is SLOW_MS - 100, one short
+        assertFalse(manager.switchIfFaster(0.8, SLOW_MS - 99, 1));    // the gain SLOW_MS - 100 is one short
         assertFalse(manager.switchIfFaster(SLOW_MS / 100 + 1, 100, 1)); // 100 * ratio is just over SLOW_MS
         assertSame(a, manager.current());
     }
