@@ -23,6 +23,7 @@ import com.bridge.filt3r.CrashLog;
 import com.bridge.filt3r.Effects;
 import com.bridge.filt3r.R;
 import com.bridge.filt3r.core.filter.FilterCatalog;
+import com.bridge.filt3r.core.nodes.NodeManager;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
@@ -434,7 +435,7 @@ public class SettingsPanel extends LinearLayout {
                 context.getString(R.string.settings_connection_test_cheap_summary),
                 backend.testOnlyWhenCheap(), backend::setTestOnlyWhenCheap));
         card.addView(switchRow(context, context.getString(R.string.settings_connection_switch_faster),
-                context.getString(R.string.settings_connection_switch_faster_summary),
+                context.getString(R.string.settings_connection_switch_faster_summary, NodeManager.FAST_MS),
                 backend.switchToFaster(), backend::setSwitchToFaster));
         card.addView(switchRow(context, context.getString(R.string.settings_connection_bypass_lan),
                 context.getString(R.string.settings_connection_bypass_lan_summary),

@@ -105,9 +105,11 @@ class NodeSweepAndSwitchTest {
 
     // ---- switching
 
+    private static final long SLOW_MS = NodeManager.FAST_MS + 200;
+
     /** a is current and slow (over the fast cap); b answered at 100 ms just now. */
     private void slowCurrentFastCandidate() {
-        manager.recordTest(a, NodeManager.FAST_MS + 200);
+        manager.recordTest(a, SLOW_MS);
         manager.recordTest(b, 100);
         assertSame(a, manager.current());
     }
@@ -123,8 +125,8 @@ class NodeSweepAndSwitchTest {
     void switchIfFasterIgnoresACandidateWithTooFewSamplesOrTooSmallAGain() {
         slowCurrentFastCandidate();
         assertFalse(manager.switchIfFaster(0.8, 100, 2));   // b has one sample
-        assertFalse(manager.switchIfFaster(0.8, 5_000, 1)); // the gain is not enough
-        assertFalse(manager.switchIfFaster(20, 100, 1));    // 100 * 20 > the current median
+        assertFalse(manager.switchIfFaster(0.8, SLOW_MS, 1));         // the gain is SLOW_MS - 100, one short
+        assertFalse(manager.switchIfFaster(SLOW_MS / 100 + 1, 100, 1)); // 100 * ratio is just over SLOW_MS
         assertSame(a, manager.current());
     }
 
@@ -148,5 +150,15 @@ class NodeSweepAndSwitchTest {
         manager.recordTest(c, 50);
         assertFalse(manager.switchIfSlow(1, 1)); // a fast current node stays
         assertSame(b, manager.current());
+    }
+
+    @Test
+    void aCurrentNodeInsideTheFastCapIsNotLeftAfterAScan() {
+        manager.recordTest(a, NodeManager.FAST_MS - 400);
+        manager.recordTest(b, 100);
+        assertSame(a, manager.current());
+        assertFalse(manager.currentIsSlow());
+        assertFalse(manager.switchIfSlow(1, 100));
+        assertSame(a, manager.current());
     }
 }
