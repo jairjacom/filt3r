@@ -1102,7 +1102,7 @@ public class NodesPanel extends LinearLayout {
             dotBg.setColor(color);
             if (Effects.on(getContext(), Effects.Effect.NODE_BARS) && n.medianMs >= 0
                     && n.state != NodeInfo.State.BLACKLISTED) {
-                float fill = 1f - Math.min(n.medianMs, 1000) / 1000f;
+                float fill = 1f - Math.min((float) n.medianMs, NodeManager.FAST_MS) / NodeManager.FAST_MS;
                 barBg.setColor(color);
                 LayoutParams barParams = (LayoutParams) bar.getLayoutParams();
                 barParams.width = Math.max(dp(2), (int) (dp(84) * fill));

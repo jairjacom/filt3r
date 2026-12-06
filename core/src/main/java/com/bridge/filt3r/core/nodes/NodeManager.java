@@ -32,7 +32,7 @@ public final class NodeManager {
     private static final int SAMPLES = 5;
 
     /** A node is fast when its median test time is under this (ms). */
-    public static final long FAST_MS = 800;
+    public static final long FAST_MS = 1400;
 
     /** Fast tier first, then lower score. */
     static int compareRank(Entry a, Entry b, long now) {
