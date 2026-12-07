@@ -274,6 +274,18 @@ class ConnectionLogTest {
     }
 
     @Test
+    void flowsWithTheSameGuessedAppsMergeEvenWhenTheShownTextDiffers() {
+        ConnectionLog log = newLog();
+        log.add(null, "a.example", 443, true, "Owner unknown",
+                new ConnectionLog.Note("", OwnerStatus.ROOT, "k j", "K (1 min before), J (3 min before)"));
+        log.add(null, "a.example", 443, true, "Owner unknown",
+                new ConnectionLog.Note("", OwnerStatus.ROOT, "k j", "K (2 min before), J (4 min before)"));
+
+        assertEquals(1, log.lines().size());
+        assertEquals(2, ConnectionLog.parse(log.lines().get(0)).count);
+    }
+
+    @Test
     void aNoteCannotBreakTheLineFormat() {
         ConnectionLog log = newLog();
         ConnectionLog.Note note = new ConnectionLog.Note("1.2.3.4\n\t", OwnerStatus.FAILED, "k\t\r", "Evil\tApp\n");

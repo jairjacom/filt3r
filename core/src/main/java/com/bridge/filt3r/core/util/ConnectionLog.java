@@ -112,8 +112,8 @@ public final class ConnectionLog {
      * <ul>
      * <li>{@code ip}: the address, when the line shows a name instead; empty otherwise.</li>
      * <li>{@code status}: why the owner is unknown; null when the owner is known (or the line is from an older version).</li>
-     * <li>{@code hintKey}, {@code hintLabel}: the one app that lately looked up this address, when the owner is
-     * unknown; empty otherwise. A guess.</li>
+     * <li>{@code hintKey}, {@code hintLabel}: the apps that lately looked up this address, newest first, when the
+     * owner is unknown; empty otherwise. Keys are separated by a space; the label is the text shown. A guess.</li>
      * </ul>
      */
     public static final class Note {
@@ -135,9 +135,12 @@ public final class ConnectionLog {
             return ip + "\t" + (status == null ? "" : status.code()) + "\t" + hintKey + "\t" + hintLabel;
         }
 
-        /** What two flows must share to be one line; the address is left out, so a name on a rotating address still merges. */
+        /**
+         * What two flows must share to be one line. The address is left out, so a name on a rotating address still
+         * merges; so is the label, so the same apps merge although the minutes in it differ.
+         */
         String mergeKey() {
-            return (status == null ? "" : status.code()) + "\t" + hintKey + "\t" + hintLabel;
+            return (status == null ? "" : status.code()) + "\t" + hintKey;
         }
     }
 

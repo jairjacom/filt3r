@@ -443,9 +443,11 @@
     <string name="qlog_detail_reason">Reason: %1$s</string>
     <string name="qlog_detail_name">Name: %1$s</string>
     <string name="qlog_detail_address">Address: %1$s</string>
-    <string name="qlog_detail_hint">Probably: %1$s</string>
+    <string name="qlog_detail_hint">Looked up this address lately: %1$s</string>
+    <string name="qlog_hint_before">%1$s (%2$d min before)</string>
+    <string name="qlog_hint_just_before">%1$s (just before)</string>
     <string name="qlog_detail_name_note">The name is from a DNS answer filt3r gave for this address. Sites can share an address, so it may be wrong.</string>
-    <string name="qlog_detail_hint_note">Probably is a guess from which app looked up this address lately. It never decides what is blocked.</string>
+    <string name="qlog_detail_hint_note">This is a guess from which apps looked up this address in the last ten minutes, newest first. The app that opened this connection may not be among them. It never decides what is blocked.</string>
     <string name="qlog_owner_closed">Owner: Android had no record of the app, because the connection was already closed.</string>
     <string name="qlog_owner_root">Owner: Android reported the system root user, which it also does for a connection that was already closed.</string>
     <string name="qlog_owner_failed">Owner: the lookup failed.</string>

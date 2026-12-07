@@ -1,43 +1,67 @@
 package com.bridge.filt3r.core.util;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
  * Remembers which name filt3r last answered for an IP, whichever app asked, so a connection that has no known
- * owner (or an owner with no name of its own) can still be shown by name and with a guess at the app.
- * Unlike {@link NameCache} it does not care who asked, so it only speaks when its memory is unambiguous:
- * if two different names, or two different apps, were answered for the same IP within the last
- * {@value #TTL_MS} ms, that part is left out until the disagreement is that old. The result is a display
+ * owner (or an owner with no name of its own) can still be shown by name and with the apps that asked lately.
+ * Unlike {@link NameCache} it does not care who asked. It speaks about the name only when its memory is
+ * unambiguous: if two different names were answered for the same IP within the last {@value #TTL_MS} ms, the
+ * name is left out until the disagreement is that old. It lists up to {@value #MAX_ASKERS} apps that asked within
+ * that time, newest first; the list is the guess, so several apps are not a disagreement. The result is a display
  * hint and never decides anything.
  */
 public final class AddressNames {
 
     private static final long TTL_MS = 600_000;
     private static final int MAX_ENTRIES = 2000;
+    private static final int MAX_ASKERS = 3;
     private static final long NEVER = Long.MIN_VALUE / 2; // far enough in the past that "within TTL_MS" is false
 
-    /** What the memory says about one IP. A part that is missing or ambiguous is null. */
+    /** An app that asked for the address, and how long before the question it did. */
+    public static final class Asker {
+        public final String key;
+        public final String label;
+        public final long ageMs;
+
+        Asker(String key, String label, long ageMs) {
+            this.key = key;
+            this.label = label;
+            this.ageMs = ageMs;
+        }
+    }
+
+    /** What the memory says about one IP. The name is null when missing or ambiguous; the askers may be empty. */
     public static final class Hint {
         public final String name;
-        public final String appKey;
-        public final String appLabel;
+        public final List<Asker> askers; // newest first
 
-        Hint(String name, String appKey, String appLabel) {
+        Hint(String name, List<Asker> askers) {
             this.name = name;
-            this.appKey = appKey;
-            this.appLabel = appLabel;
+            this.askers = askers;
+        }
+    }
+
+    private static final class Seen {
+        final String label;
+        final long atMs;
+
+        Seen(String label, long atMs) {
+            this.label = label;
+            this.atMs = atMs;
         }
     }
 
     private static final class Slot {
         String name; // the newest answer
         long nameConflictMs = NEVER; // when a different name was last answered
-        String appKey; // the newest app that asked; null until one with a known owner did
-        String appLabel;
-        long appConflictMs = NEVER; // when a different app last asked
+        final LinkedHashMap<String, Seen> askers = new LinkedHashMap<>(); // oldest asker first
         long resolvedMs;
     }
 
@@ -68,11 +92,13 @@ public final class AddressNames {
         }
         slot.name = name;
         if (appKey != null) {
-            if (slot.appKey != null && !slot.appKey.equals(appKey)) {
-                slot.appConflictMs = now;
+            slot.askers.remove(appKey); // asking again makes it the newest
+            slot.askers.put(appKey, new Seen(appLabel, now));
+            if (slot.askers.size() > MAX_ASKERS) {
+                Iterator<String> oldest = slot.askers.keySet().iterator();
+                oldest.next();
+                oldest.remove();
             }
-            slot.appKey = appKey;
-            slot.appLabel = appLabel;
         }
         slot.resolvedMs = now;
         slots.put(ip, slot);
@@ -95,10 +121,17 @@ public final class AddressNames {
             return null;
         }
         String name = now - slot.nameConflictMs < TTL_MS ? null : slot.name;
-        String key = slot.appKey == null || now - slot.appConflictMs < TTL_MS ? null : slot.appKey;
-        if (name == null && key == null) {
+        List<Asker> askers = new ArrayList<>();
+        for (Map.Entry<String, Seen> e : slot.askers.entrySet()) {
+            long age = now - e.getValue().atMs;
+            if (age < TTL_MS) {
+                askers.add(new Asker(e.getKey(), e.getValue().label, age));
+            }
+        }
+        if (name == null && askers.isEmpty()) {
             return null;
         }
-        return new Hint(name, key, key == null ? null : slot.appLabel);
+        Collections.reverse(askers);
+        return new Hint(name, askers);
     }
 }
