@@ -2103,7 +2103,8 @@ public class Filt3rVpnService extends VpnService {
 
     /**
      * Names the app (or says why it is unknown), then the destination (by what that app resolved, else what any app
-     * lately got for that IP, else the IP), and writes the line. The app guess for an unknown owner is shown, never used.
+     * lately got for that IP, else the IP), and writes the line. The apps that lately asked for an address of an
+     * unknown owner are shown, never used.
      */
     private void logConnection(AppSocket client, InetAddress dest, int port, boolean blocked, String reason) {
         AppOwner.Result found = blocked ? refusedOwners.remove(flowKey(client, dest, port)) : null;
@@ -2120,10 +2121,22 @@ public class Filt3rVpnService extends VpnService {
         if (name == null && hint != null) {
             name = hint.name;
         }
-        boolean guess = app == null && hint != null && hint.appKey != null;
+        boolean guess = app == null && hint != null && !hint.askers.isEmpty();
         ConnectionLog.Note note = new ConnectionLog.Note(name != null ? ip : null, found.status,
-                guess ? hint.appKey : null, guess ? hint.appLabel : null);
+                guess ? hint.keys() : null, guess ? askerText(hint) : null);
         ConnectionLogs.get(this).add(app, name != null ? name : ip, port, blocked, reason, note);
+    }
+
+    /** "Chrome (2 min before), Mail (just before)": the apps that asked, newest first, as the log shows them. */
+    private String askerText(AddressNames.Hint hint) {
+        StringBuilder text = new StringBuilder();
+        for (AddressNames.Asker asker : hint.askers) {
+            long minutes = asker.ageMs / 60_000;
+            text.append(text.length() == 0 ? "" : ", ").append(minutes == 0
+                    ? getString(R.string.qlog_hint_just_before, asker.label)
+                    : getString(R.string.qlog_hint_before, asker.label, (int) minutes));
+        }
+        return text.toString();
     }
 
     private static String flowKey(AppSocket client, InetAddress dest, int port) {
