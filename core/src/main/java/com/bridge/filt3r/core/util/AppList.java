@@ -12,9 +12,10 @@ import java.util.Set;
 
 /**
  * What the Firewall screen shows: the installed apps of one tab (Apps or System) that pass the search, the ones
- * with a rule first, each part A to Z by name, each with what the connection log says about it. Lines are keyed by the first package Android
- * reports for a user ID, so an app counts the lines of every package that shares its user ID (the "group"),
- * each line once. A group belongs to one tab: the System tab when any of its packages is a system app,
+ * with a rule first, each part A to Z by name, each with what the connection log says about it. Lines are keyed
+ * by the first package Android reports for a user ID, so an app counts the lines of every package that shares
+ * its user ID (the "group"), each line once. A group belongs to one tab: the System tab when any of its packages
+ * is a system app,
  * because a rule for the group reaches every package in it.
  */
 public final class AppList {
@@ -168,7 +169,7 @@ public final class AppList {
                     last = c.last;
                 }
             }
-            rows.add(new Row(a, allowed, blocked, last, hasRule(a.group, rules)));
+            rows.add(new Row(a, allowed, blocked, last, AppRule.anyTicked(a.group, rules)));
         }
         rows.sort(AppList::compare);
         return rows;
@@ -177,17 +178,6 @@ public final class AppList {
     private static boolean matches(App a, String needle) {
         return needle.isEmpty() || a.label.toLowerCase(Locale.ROOT).contains(needle)
                 || a.pkg.toLowerCase(Locale.ROOT).contains(needle);
-    }
-
-    /** True when any package of the user ID group has a rule with a box ticked. */
-    private static boolean hasRule(Set<String> group, Map<String, AppRule> rules) {
-        for (String key : group) {
-            AppRule r = rules.get(key);
-            if (r != null && !r.isEmpty()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Apps with a rule first, then A to Z by name (any case), then by package. */

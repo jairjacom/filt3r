@@ -42,8 +42,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Firewall screen: every installed app, A to Z, with three boxes (Wi-Fi, Mobile, Device locked) that
- * block it, and what the connection log says about it. Ticking a box applies at once. Two tabs, Apps and
+ * The Firewall screen: every installed app, the ones with a box ticked first and each part A to Z, with three
+ * boxes (Wi-Fi, Mobile, Device locked) that block it, and what the connection log says about it. Ticking a box
+ * applies at once. Two tabs, Apps and
  * System, each with its own list and its own three universal switches, which tick or clear one box for every
  * app in the tab. Tapping an app opens the log's Connections side for it; the "Connection log" button opens
  * it for every app. The counts are over the lines the log still holds, not lifetime totals.

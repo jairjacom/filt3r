@@ -24,7 +24,7 @@ public final class ExemptTunnel {
     public static Set<String> outside(Map<String, Set<String>> groupOfExempt, Map<String, AppRule> rules) {
         Set<String> out = new HashSet<>();
         for (Map.Entry<String, Set<String>> e : groupOfExempt.entrySet()) {
-            if (!anyRule(e.getValue(), rules)) {
+            if (!AppRule.anyTicked(e.getValue(), rules)) {
                 out.add(e.getKey());
             }
         }
@@ -37,17 +37,7 @@ public final class ExemptTunnel {
      */
     public static boolean wouldEnterTunnel(Collection<Set<String>> groups, Set<String> exempt, Map<String, AppRule> rules) {
         for (Set<String> group : groups) {
-            if (!anyRule(group, rules) && intersects(group, exempt)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean anyRule(Set<String> group, Map<String, AppRule> rules) {
-        for (String key : group) {
-            AppRule r = rules.get(key);
-            if (r != null && !r.isEmpty()) {
+            if (!AppRule.anyTicked(group, rules) && intersects(group, exempt)) {
                 return true;
             }
         }
