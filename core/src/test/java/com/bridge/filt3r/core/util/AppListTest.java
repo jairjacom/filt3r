@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bridge.filt3r.core.firewall.AppRule;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -42,7 +45,7 @@ class AppListTest {
         List<AppList.Row> rows = AppList.build(List.of(app("a", "A")),
                 List.of(entry("a", false, 3, "11-26 10:00:00"), entry("a", false, 1, "11-26 10:05:00"),
                         entry("a", true, 2, "11-26 10:07:00")),
-                false, "");
+                Map.of(), false, "");
 
         assertEquals(4, rows.get(0).allowed);
         assertEquals(2, rows.get(0).blocked);
@@ -51,7 +54,7 @@ class AppListTest {
 
     @Test
     void anAppWithNoLinesHasNoSummary() {
-        AppList.Row row = AppList.build(List.of(app("a", "A")), List.of(), false, "").get(0);
+        AppList.Row row = AppList.build(List.of(app("a", "A")), List.of(), Map.of(), false, "").get(0);
 
         assertEquals(0, row.allowed + row.blocked);
         assertNull(row.lastTime);
@@ -62,7 +65,7 @@ class AppListTest {
         List<AppList.Row> rows = AppList.build(List.of(app("a", "A")),
                 List.of(entry("gone.app", false, 5, "11-26 10:00:00"), entry("uid:10234", false, 5, "11-26 10:00:00"),
                         entry("", false, 5, "11-26 10:00:00")),
-                false, "");
+                Map.of(), false, "");
 
         assertEquals(1, rows.size());
         assertEquals(0, rows.get(0).allowed);
@@ -74,7 +77,7 @@ class AppListTest {
                 app("a.quiet", "apple"), app("c.new", "Cat"));
         List<AppList.Row> rows = AppList.build(apps,
                 List.of(entry("b.old", false, 1, "11-26 09:00:00"), entry("c.new", false, 1, "11-26 11:00:00")),
-                false, "");
+                Map.of(), false, "");
 
         // apple sorts before Zebra although it is lower case
         assertEquals(List.of("a.quiet", "b.old", "c.new", "z.quiet"), packages(rows));
@@ -85,8 +88,8 @@ class AppListTest {
         List<AppList.App> apps = List.of(app("a", "A"), systemApp("sys.core", "AI Core"));
         List<ConnectionLog.Entry> lines = List.of(entry("sys.core", false, 1, "11-26 10:00:00"));
 
-        assertEquals(List.of("a"), packages(AppList.build(apps, lines, false, "")));
-        assertEquals(List.of("sys.core"), packages(AppList.build(apps, lines, true, "")));
+        assertEquals(List.of("a"), packages(AppList.build(apps, lines, Map.of(), false, "")));
+        assertEquals(List.of("sys.core"), packages(AppList.build(apps, lines, Map.of(), true, "")));
     }
 
     @Test
@@ -96,8 +99,8 @@ class AppListTest {
         List<AppList.App> apps = List.of(new AppList.App("gms", "Play services", false, group),
                 new AppList.App("gsf", "Services Framework", true, group), app("a", "A"));
 
-        assertEquals(List.of("a"), packages(AppList.build(apps, List.of(), false, "")));
-        assertEquals(List.of("gms", "gsf"), packages(AppList.build(apps, List.of(), true, "")));
+        assertEquals(List.of("a"), packages(AppList.build(apps, List.of(), Map.of(), false, "")));
+        assertEquals(List.of("gms", "gsf"), packages(AppList.build(apps, List.of(), Map.of(), true, "")));
     }
 
     @Test
@@ -116,9 +119,10 @@ class AppListTest {
         List<AppList.App> apps = List.of(app("org.example.chrome", "Browser"), app("com.other", "Chromium Notes"),
                 app("net.mail", "Mail"));
 
-        assertEquals(List.of("org.example.chrome", "com.other"), packages(AppList.build(apps, List.of(), false, " CHROM ")));
-        assertEquals(List.of("net.mail"), packages(AppList.build(apps, List.of(), false, "mail")));
-        assertTrue(AppList.build(apps, List.of(), false, "nothing").isEmpty());
+        assertEquals(List.of("org.example.chrome", "com.other"),
+                packages(AppList.build(apps, List.of(), Map.of(), false, " CHROM ")));
+        assertEquals(List.of("net.mail"), packages(AppList.build(apps, List.of(), Map.of(), false, "mail")));
+        assertTrue(AppList.build(apps, List.of(), Map.of(), false, "nothing").isEmpty());
     }
 
     @Test
@@ -126,7 +130,7 @@ class AppListTest {
         // the log keeps no year, so "01-01" text sorts before "12-31" although it is newer
         List<AppList.Row> rows = AppList.build(List.of(app("a", "A")),
                 List.of(entry("a", false, 1, "12-31 23:59:00"), entry("a", false, 1, "01-01 00:05:00")),
-                false, "");
+                Map.of(), false, "");
 
         assertEquals("01-01 00:05:00", rows.get(0).lastTime);
     }
@@ -135,7 +139,7 @@ class AppListTest {
     void searchDoesNotBringBackHiddenSystemApps() {
         List<AppList.App> apps = List.of(systemApp("sys.core", "AI Core"));
 
-        assertTrue(AppList.build(apps, List.of(), false, "core").isEmpty());
+        assertTrue(AppList.build(apps, List.of(), Map.of(), false, "core").isEmpty());
     }
 
     @Test
@@ -148,7 +152,7 @@ class AppListTest {
         List<AppList.Row> rows = AppList.build(apps,
                 List.of(entry("android", false, 2, "11-26 10:00:00"),
                         entry("com.android.settings.intelligence", true, 1, "11-26 10:01:00")),
-                true, "");
+                Map.of(), true, "");
 
         for (AppList.Row r : rows) {
             if (r.app.pkg.equals("a")) {
@@ -163,6 +167,40 @@ class AppListTest {
 
     @Test
     void aSingleAppWithOwnUserIdSharesWithNobody() {
-        assertEquals(0, AppList.build(List.of(app("a", "A")), List.of(), false, "").get(0).sharedWith);
+        assertEquals(0, AppList.build(List.of(app("a", "A")), List.of(), Map.of(), false, "").get(0).sharedWith);
+    }
+
+    @Test
+    void appsWithARuleAreListedFirstEachPartAToZ() {
+        List<AppList.App> apps = List.of(app("z", "Zebra"), app("b", "Bee"), app("a", "apple"), app("c", "Cat"));
+        Map<String, AppRule> rules = Map.of("z", AppRule.of(true, false, false), "c", AppRule.of(false, true, true));
+
+        assertEquals(List.of("c", "z", "a", "b"), packages(AppList.build(apps, List.of(), rules, false, "")));
+    }
+
+    @Test
+    void anEmptyRuleDoesNotCountAsSelected() {
+        List<AppList.App> apps = List.of(app("a", "A"), app("b", "B"));
+
+        assertEquals(List.of("a", "b"),
+                packages(AppList.build(apps, List.of(), Map.of("b", AppRule.NONE), false, "")));
+    }
+
+    @Test
+    void aRuleOnAnyPackageOfASharedUserIdPutsTheWholeGroupFirst() {
+        Set<String> group = Set.of("gms", "gsf");
+        List<AppList.App> apps = List.of(app("a", "A"), new AppList.App("gms", "Play services", false, group),
+                new AppList.App("gsf", "Services Framework", false, group));
+
+        assertEquals(List.of("gms", "gsf", "a"),
+                packages(AppList.build(apps, List.of(), Map.of("gsf", AppRule.of(true, false, false)), false, "")));
+    }
+
+    @Test
+    void ruledAppsStayFirstWhenTheSearchNarrowsTheList() {
+        List<AppList.App> apps = List.of(app("a", "Mail A"), app("b", "Mail B"), app("c", "Notes"));
+
+        assertEquals(List.of("b", "a"), packages(
+                AppList.build(apps, List.of(), Map.of("b", AppRule.of(false, false, true)), false, "mail")));
     }
 }

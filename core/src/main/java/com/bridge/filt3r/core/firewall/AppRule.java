@@ -1,5 +1,8 @@
 package com.bridge.filt3r.core.firewall;
 
+import java.util.Map;
+import java.util.Set;
+
 /**
  * What the firewall blocks for one app: any mix of "Wi-Fi", "mobile" and "device locked". "Wi-Fi" means the
  * current network is not metered and "mobile" means it is metered; RethinkDNS draws the line in the same place.
@@ -42,6 +45,17 @@ public final class AppRule {
 
     public boolean isEmpty() {
         return !wifi && !mobile && !locked;
+    }
+
+    /** True when any package of a user ID group has a rule with a box ticked; empty rules count as none. */
+    public static boolean anyTicked(Set<String> group, Map<String, AppRule> rules) {
+        for (String key : group) {
+            AppRule r = rules.get(key);
+            if (r != null && !r.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public AppRule withWifi(boolean on) {

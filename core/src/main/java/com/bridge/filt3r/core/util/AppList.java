@@ -1,5 +1,7 @@
 package com.bridge.filt3r.core.util;
 
+import com.bridge.filt3r.core.firewall.AppRule;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,10 +11,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What the Firewall screen shows: the installed apps of one tab (Apps or System) that pass the search, A to Z
- * by name, each with what the connection log says about it. Lines are keyed by the first package Android
- * reports for a user ID, so an app counts the lines of every package that shares its user ID (the "group"),
- * each line once. A group belongs to one tab: the System tab when any of its packages is a system app,
+ * What the Firewall screen shows: the installed apps of one tab (Apps or System) that pass the search, the ones
+ * with a rule first, each part A to Z by name, each with what the connection log says about it. Lines are keyed
+ * by the first package Android reports for a user ID, so an app counts the lines of every package that shares
+ * its user ID (the "group"), each line once. A group belongs to one tab: the System tab when any of its packages
+ * is a system app,
  * because a rule for the group reaches every package in it.
  */
 public final class AppList {
@@ -46,13 +49,15 @@ public final class AppList {
         public final int blocked;
         public final String lastTime;
         public final int sharedWith;
+        final boolean hasRule;
 
-        Row(App app, int allowed, int blocked, String lastTime) {
+        Row(App app, int allowed, int blocked, String lastTime, boolean hasRule) {
             this.app = app;
             this.allowed = allowed;
             this.blocked = blocked;
             this.lastTime = lastTime;
             this.sharedWith = app.group.size() - 1;
+            this.hasRule = hasRule;
         }
     }
 
@@ -119,10 +124,13 @@ public final class AppList {
     }
 
     /**
+     * @param rules the saved firewall rules by package key: an app (any package of its user ID group) with a rule
+     *              is listed above the apps without one, each part A to Z
      * @param system true lists only the System tab's apps, false only the Apps tab's (see {@link #tabGroups})
      * @param query shown only if it is part of the name or the package (any case); blank shows all
      */
-    public static List<Row> build(List<App> apps, List<ConnectionLog.Entry> entries, boolean system, String query) {
+    public static List<Row> build(List<App> apps, List<ConnectionLog.Entry> entries, Map<String, AppRule> rules,
+            boolean system, String query) {
         Set<String> systemPackages = systemPackages(apps);
         Map<String, Counts> byKey = new HashMap<>();
         for (int i = 0; i < entries.size(); i++) { // oldest first, so a later line is a newer one
@@ -161,7 +169,7 @@ public final class AppList {
                     last = c.last;
                 }
             }
-            rows.add(new Row(a, allowed, blocked, last));
+            rows.add(new Row(a, allowed, blocked, last, AppRule.anyTicked(a.group, rules)));
         }
         rows.sort(AppList::compare);
         return rows;
@@ -172,8 +180,11 @@ public final class AppList {
                 || a.pkg.toLowerCase(Locale.ROOT).contains(needle);
     }
 
-    /** A to Z by name (any case), then by package. */
+    /** Apps with a rule first, then A to Z by name (any case), then by package. */
     private static int compare(Row a, Row b) {
+        if (a.hasRule != b.hasRule) {
+            return a.hasRule ? -1 : 1;
+        }
         int byName = a.app.label.compareToIgnoreCase(b.app.label);
         return byName != 0 ? byName : a.app.pkg.compareTo(b.app.pkg);
     }
