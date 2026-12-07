@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-def appVersion = '1.0.0-rc.3'
+def appVersion = '1.0.0-rc.4'
 
 // The hev revision shown in the native build comes from the one pinned commit in scripts/fetch-hev.sh.
 def hevMatch = rootProject.file('scripts/fetch-hev.sh').text =~ /(?m)^HEV_COMMIT=([0-9a-f]{40})$/
@@ -27,7 +27,7 @@ android {
         applicationId 'com.bridge.filt3r'
         minSdk 36
         targetSdk 36
-        versionCode 17
+        versionCode 18
         versionName appVersion
         manifestPlaceholders = [appLabel: 'filt3r']
         if (project.hasProperty('testBuild')) {
