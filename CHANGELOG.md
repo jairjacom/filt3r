@@ -1,5 +1,92 @@
 # Changelog
 
+## v1.0.0-rc.4
+
+### What's new
+
+**Re-start filt3r after a reboot**
+A new switch in Settings > Privacy, off by default. When it is on and filt3r was connected when the phone shut down, it connects again after the phone starts. If you disconnected it yourself, it stays off. If filt3r cannot reconnect (you have not allowed the VPN, or no node is available), a notification says so; tap it to open the app. The switch is not part of settings backups.
+
+**Per-app firewall**
+Settings > Firewall lists every installed app with three boxes: Wi-Fi, Mobile and Device locked. Tick a box to block that app there; its connections are refused and its DNS questions get a refusal. Changes apply at once, with no restart. An Apps tab and a System tab keep your own apps apart from system ones, and the System tab warns you before you block something that can break calls, push or the network. Apps on the Exempt list can be blocked too: ticking a box brings the app back under filt3r. While any firewall rule is saved, a connection that Android cannot name an app for is refused as well. Rules are part of settings backups.
+
+**Connections log and app names**
+The log screen has a new Connections side next to DNS. It lists each connection by app: where it went, how often it repeated, and whether it was allowed or blocked, with the reason. Tap a line for details. When Android cannot name the app, the popup tells you why and, when it can, shows a likely app and the name behind the address. The DNS log also shows which app asked. Both only work while "Keep a log" is on.
+
+**Trojan, VLESS and VMess nodes**
+Subscriptions and the + button now accept Trojan, VLESS and VMess nodes next to Shadowsocks. They are tested, ranked and switched over like the rest, and the node list shows their type. filt3r only uses a node whose server it can verify, and Settings > Connection counts the nodes it skipped and why.
+
+**DNS-over-HTTPS resolvers**
+Settings > DNS > Resolver now lists DoH resolvers (DNS questions sent inside a secure web connection) next to DNSCrypt ones. DNSCrypt stays the default. DoH lookups can be slower.
+
+**Automation apps**
+A new switch in Settings > Connection, off by default, lets an app such as Tasker connect and disconnect filt3r with a key shown in Settings. You can reset the key.
+
+**Split the first message of a secure connection**
+A new switch in Settings > Connection, off by default. When it is on, direct secure connections send their first message in two parts, which may get past a network filter that only reads the first packet. Some servers refuse it, so switch it off if a node stops working.
+
+**Pull requests**
+- Add opt-in Re-start filt3r switch that reconnects after a reboot (#139)
+- Add per-app firewall: app rules and universal rules (#106)
+- Firewall: Wi-Fi, Mobile and Device locked boxes per app (ticket 01) (#107)
+- Firewall: Apps and System tabs with universal toggles (ticket 02) (#108)
+- Firewall: System tab warning, confirm and may-break tag (ticket 03) (#109)
+- Block beats Exempt: gated Exempt apps enter the tunnel (#111)
+- Add app rules to the backup and refused DNS to the DNS log (#113)
+- Refuse a flow with no known owner while a firewall rule exists (#134)
+- Show which app asked in the DNS query log (#101)
+- Per-app connection log (Connections side of the log screen) (#103)
+- Apps screen: installed apps with their connection-log summary (#104)
+- Explain unknown-owner connections: reason, app guess and address name in the popup (#140)
+- Add Trojan node and dialer (core only) (#116)
+- Wire Trojan into imports, storage and failure handling (#117)
+- Show the protocol label on Node rows and the details card (#119)
+- VLESS nodes over TLS on TCP and WebSocket (#120)
+- Add VMess AEAD nodes (TCP+TLS, WebSocket+TLS) (#122)
+- Add DNS-over-HTTPS resolvers next to DNSCrypt (#99)
+- Add automation switch and key for Tasker and MacroDroid (#98)
+- Optional TLS hello split on direct TLS connections (#124)
+
+### Improved
+
+- A node whose server fails the security check is now left out for 6 hours instead of for good, so a captive portal or a wrong phone clock no longer ruins your node list.
+- Adding a node link that is broken now says what is wrong in plain words.
+- Settings > DNS now says which resolver filt3r's own lookups use, and the one case where the first subscription download goes out directly.
+- Restoring a settings backup lists what matters for safety before you confirm.
+- The Quick Settings tile asks you to unlock the phone before it stops filt3r, like the notification's Stop. The Automation key is hidden from clipboard previews.
+- Restarting while filt3r is still looking for a node now stops that search at once.
+- Hardening against broken or hostile subscription servers, node links and other apps on the phone.
+- Safer release builds: dependency checksums are verified, builds only come from the main branch, and each release attaches its source code.
+- Nodes that answer in under 1400 ms (it was 800 ms) now count as your fast list, and after a full scan filt3r moves away from your current node only when it answers in 1400 ms or more.
+- The Firewall list now shows the apps you have ticked a box for at the top, each group in A to Z order.
+- A Connections log line from an unknown app now lists up to three apps that looked up the same address in the last ten minutes, newest first, so you have a lead on which app it is. Android itself cannot name the app for these lines.
+
+**Pull requests**
+- Node trust and lifecycle: time-limited certificate blacklisting, cancel search, pong, subscription slot (#132)
+- Report malformed node links by reason code, share the VLESS/VMess dial steps (#123)
+- Settings: say that filt3r's own lookups use the built-in resolver (#136)
+- Harden hostile input: fetcher, bridge login flood, node links, list caps (#130)
+- Verify Gradle dependency checksums (#129)
+- Harden the release path: main-only tags, core tests, no cache, pinned tools, source archive (#135)
+- Raise the fast node cap from 800 ms to 1400 ms (#142)
+- List Firewall apps with a rule first (#144)
+- List the apps that looked up an unowned connection's address (#145)
+
+### Bugs fixed
+
+- Fixed the app closing when you pressed Stop while a connection through a Trojan, VLESS or VMess node was open.
+- Fixed restoring a backup that was refused whenever a block list with a space or symbol in its name was on.
+- Fixed a custom DNS answer that kept working after you removed it.
+- Fixed the "Restart to apply" banner and the dock dot disappearing when you turn the phone or change the theme.
+- Fixed saving a log or backup after turning the phone while the file picker was open.
+- Fixed an Exempt app that shares its user ID with another app, and a shared link cut in the wrong place with some capital letters.
+
+**Pull requests**
+- Fix the app closing itself on Stop with a TLS node connection open (#125)
+- Fix backup restore refusing block lists with spaces or symbols in their ids (#100)
+- Fix removed DNS answers, IP literal parsing, IPv6 list cap (#131)
+- Fix batch 3: what the user is told, tile, key, restart dot, exempt groups (#133)
+
 ## v1.0.0-rc.3
 
 ### What's new
