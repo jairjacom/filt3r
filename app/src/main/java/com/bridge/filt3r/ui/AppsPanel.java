@@ -258,7 +258,7 @@ public class AppsPanel extends LinearLayout {
 
     private void applyFilter() {
         String needle = search.getText() == null ? "" : search.getText().toString();
-        List<AppList.Row> rows = AppList.build(apps, entries, systemTab, needle);
+        List<AppList.Row> rows = AppList.build(apps, entries, rules, systemTab, needle);
         adapter.set(rows);
         empty.setVisibility(rows.isEmpty() ? VISIBLE : GONE);
         empty.setText(installed.isEmpty() ? R.string.exempt_apps_loading : R.string.exempt_apps_no_match);
