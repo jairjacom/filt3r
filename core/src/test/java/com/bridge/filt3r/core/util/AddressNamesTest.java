@@ -87,6 +87,18 @@ class AddressNamesTest {
     }
 
     @Test
+    void anAskerStaysUntilItsTenthMinuteAndThenGoesWhileANewerOneStays() {
+        names.note(IP, "shop.example", "old", "Old");
+        now.set(300_000);
+        names.note(IP, "shop.example", "new", "New");
+
+        now.set(599_999);
+        assertEquals("new old", names.find(IP).keys());
+        now.set(600_000);
+        assertEquals("new", names.find(IP).keys());
+    }
+
+    @Test
     void twoDifferentNamesAndNoAskerLeaveNothingToSay() {
         names.note(IP, "a.example", null, null);
         names.note(IP, "b.example", null, null);

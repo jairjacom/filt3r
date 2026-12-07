@@ -2123,17 +2123,8 @@ public class Filt3rVpnService extends VpnService {
         }
         boolean guess = app == null && hint != null && !hint.askers.isEmpty();
         ConnectionLog.Note note = new ConnectionLog.Note(name != null ? ip : null, found.status,
-                guess ? askerKeys(hint) : null, guess ? askerText(hint) : null);
+                guess ? hint.keys() : null, guess ? askerText(hint) : null);
         ConnectionLogs.get(this).add(app, name != null ? name : ip, port, blocked, reason, note);
-    }
-
-    /** The package keys of the apps that asked for the address, newest first, separated by a space. */
-    private static String askerKeys(AddressNames.Hint hint) {
-        StringBuilder keys = new StringBuilder();
-        for (AddressNames.Asker asker : hint.askers) {
-            keys.append(keys.length() == 0 ? "" : " ").append(asker.key);
-        }
-        return keys.toString();
     }
 
     /** "Chrome (2 min before), Mail (just before)": the apps that asked, newest first, as the log shows them. */

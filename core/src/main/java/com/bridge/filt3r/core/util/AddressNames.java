@@ -46,6 +46,15 @@ public final class AddressNames {
             this.name = name;
             this.askers = askers;
         }
+
+        /** The askers' package keys, newest first, separated by a space: the form the connection log saves. */
+        public String keys() {
+            StringBuilder keys = new StringBuilder();
+            for (Asker asker : askers) {
+                keys.append(keys.length() == 0 ? "" : " ").append(asker.key);
+            }
+            return keys.toString();
+        }
     }
 
     private static final class Seen {
@@ -61,7 +70,9 @@ public final class AddressNames {
     private static final class Slot {
         String name; // the newest answer
         long nameConflictMs = NEVER; // when a different name was last answered
-        final LinkedHashMap<String, Seen> askers = new LinkedHashMap<>(); // oldest asker first
+        // oldest asker first; kept in memory only, dropped with the slot after TTL_MS without an answer (or when the
+        // service is recreated); a reconnect does not clear it
+        final LinkedHashMap<String, Seen> askers = new LinkedHashMap<>();
         long resolvedMs;
     }
 
@@ -95,17 +106,13 @@ public final class AddressNames {
             slot.askers.remove(appKey); // asking again makes it the newest
             slot.askers.put(appKey, new Seen(appLabel, now));
             if (slot.askers.size() > MAX_ASKERS) {
-                Iterator<String> oldest = slot.askers.keySet().iterator();
-                oldest.next();
-                oldest.remove();
+                removeOldest(slot.askers);
             }
         }
         slot.resolvedMs = now;
         slots.put(ip, slot);
         if (slots.size() > MAX_ENTRIES) {
-            Iterator<String> oldest = slots.keySet().iterator();
-            oldest.next();
-            oldest.remove();
+            removeOldest(slots);
         }
     }
 
@@ -133,5 +140,11 @@ public final class AddressNames {
         }
         Collections.reverse(askers);
         return new Hint(name, askers);
+    }
+
+    private static void removeOldest(Map<String, ?> oldestFirst) {
+        Iterator<String> oldest = oldestFirst.keySet().iterator();
+        oldest.next();
+        oldest.remove();
     }
 }
