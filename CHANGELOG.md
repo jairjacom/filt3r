@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0-rc.4
+## v1.0.0
 
 ### What's new
 
